@@ -1,0 +1,8 @@
+NAME                     READY   STATUS    RESTARTS   AGE
+orders-gateway-2kz9p     0/1     Running   0          9m
+
+Containers:
+  gateway:
+    State:          Running
+    Ready:          False (readiness failed)
+    Restart Count:  0

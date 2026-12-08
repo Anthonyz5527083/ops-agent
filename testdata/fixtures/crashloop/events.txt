@@ -1,0 +1,6 @@
+LAST SEEN   TYPE      REASON      OBJECT                        MESSAGE
+45s         Warning   Failed      pod/payment-api-7d9f8b-xk2nq  Error: configmap "payment-config" not found
+44s         Warning   BackOff     pod/payment-api-7d9f8b-xk2nq  Back-off restarting failed container payment in pod payment-api-7d9f8b-xk2nq_default
+2m          Normal    Pulled      pod/payment-api-7d9f8b-xk2nq  Successfully pulled image "registry.example/payment-api:1.4.2"
+2m          Normal    Created     pod/payment-api-7d9f8b-xk2nq  Created container payment
+2m          Normal    Started     pod/payment-api-7d9f8b-xk2nq  Started container payment

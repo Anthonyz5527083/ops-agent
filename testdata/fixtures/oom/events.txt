@@ -1,0 +1,4 @@
+LAST SEEN   TYPE      REASON      OBJECT                     MESSAGE
+30s         Warning   OOMKilling  pod/batch-worker-0         Memory cgroup out of memory: Kill process 1842 (worker) score 0 or sacrifice child
+28s         Warning   Started     pod/batch-worker-0         Container worker was OOMKilled
+27s         Normal    Killing     pod/batch-worker-0         Stopping container worker

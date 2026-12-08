@@ -1,0 +1,2 @@
+POD               CPU(cores)   MEMORY(bytes)   MEMORY_LIMIT
+batch-worker-0    180m         511Mi           512Mi

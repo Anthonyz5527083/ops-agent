@@ -1,0 +1,5 @@
+/bin/
+/data/
+*.exe
+*.test
+.DS_Store

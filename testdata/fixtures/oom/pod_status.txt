@@ -1,0 +1,18 @@
+NAME              READY   STATUS      RESTARTS     AGE
+batch-worker-0    0/1     OOMKilled   3 (20s ago)  12m
+
+Containers:
+  worker:
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       OOMKilled
+      Exit Code:    137
+      Started:      Mon, 08 Dec 2026 12:00:01 +0000
+      Finished:     Mon, 08 Dec 2026 12:00:18 +0000
+    Ready:          False
+    Restart Count:  3
+    Limits:
+      memory:  512Mi
+    Requests:
+      memory:  256Mi

@@ -1,0 +1,75 @@
+package tools
+
+import (
+	"fmt"
+	"strings"
+)
+
+// Tool is a single read-only investigation step.
+type Tool interface {
+	Name() string
+	Description() string
+	Run(args map[string]string) (string, error)
+}
+
+// Registry holds named tools.
+type Registry struct {
+	byName map[string]Tool
+}
+
+func NewRegistry(list ...Tool) *Registry {
+	r := &Registry{byName: make(map[string]Tool, len(list))}
+	for _, t := range list {
+		r.byName[t.Name()] = t
+	}
+	return r
+}
+
+func (r *Registry) Get(name string) (Tool, bool) {
+	t, ok := r.byName[name]
+	return t, ok
+}
+
+func (r *Registry) Names() []string {
+	out := make([]string, 0, len(r.byName))
+	for n := range r.byName {
+		out = append(out, n)
+	}
+	return out
+}
+
+// writeLikeKeys are args that imply a mutating kubectl / shell action.
+var writeLikeKeys = []string{
+	"apply", "create", "delete", "patch", "replace", "scale",
+	"exec", "cp", "edit", "rollout", "drain", "cordon",
+	"write", "rm", "mv", "chmod",
+}
+
+// RefuseWriteArgs returns an error if args look like a write / mutate action.
+func RefuseWriteArgs(tool string, args map[string]string) error {
+	for k, v := range args {
+		lk := strings.ToLower(k)
+		lv := strings.ToLower(v)
+		for _, bad := range writeLikeKeys {
+			if lk == bad || strings.Contains(lk, bad) {
+				return fmt.Errorf("%s: refused write-like arg %q (tools are read-only)", tool, k)
+			}
+			if strings.Contains(lv, "kubectl "+bad) || strings.HasPrefix(lv, bad+" ") {
+				return fmt.Errorf("%s: refused write-like value in %q (tools are read-only)", tool, k)
+			}
+		}
+	}
+	return nil
+}
+
+// Call looks up a tool, checks read-only, and runs it.
+func (r *Registry) Call(name string, args map[string]string) (string, error) {
+	t, ok := r.byName[name]
+	if !ok {
+		return "", fmt.Errorf("unknown tool %q", name)
+	}
+	if err := RefuseWriteArgs(name, args); err != nil {
+		return "", err
+	}
+	return t.Run(args)
+}

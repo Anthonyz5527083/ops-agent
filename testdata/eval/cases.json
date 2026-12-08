@@ -1,0 +1,122 @@
+[
+  {
+    "id": "crashloop-basic",
+    "input": "payment-api 一直 CrashLoopBackOff，帮我看看",
+    "case": "crashloop",
+    "expected_tools": ["get_pod_status", "get_events", "read_log"],
+    "expected_cause_any": ["configmap", "CrashLoopBackOff", "payment-config"],
+    "max_steps": 8
+  },
+  {
+    "id": "crashloop-log",
+    "input": "Back-off restarting failed container，日志里有 configmap not found",
+    "case": "crashloop",
+    "expected_tools": ["grep_error", "read_log"],
+    "expected_cause_any": ["configmap", "DB_DSN", "exit"],
+    "max_steps": 8
+  },
+  {
+    "id": "crashloop-env",
+    "input": "pod exit code 1，怀疑环境变量没挂上",
+    "case": "crashloop",
+    "expected_tools": ["get_pod_status", "read_log"],
+    "expected_cause_any": ["configmap", "DB_DSN", "CrashLoop"],
+    "max_steps": 8
+  },
+  {
+    "id": "imagepull-basic",
+    "input": "checkout ImagePullBackOff",
+    "case": "imagepull",
+    "expected_tools": ["get_pod_status", "get_events"],
+    "expected_cause_any": ["ImagePullBackOff", "pull", "manifest"],
+    "max_steps": 8
+  },
+  {
+    "id": "imagepull-denied",
+    "input": "Failed to pull image pull access denied",
+    "case": "imagepull",
+    "expected_tools": ["get_events", "grep_error"],
+    "expected_cause_any": ["ImagePull", "pull access", "manifest unknown"],
+    "max_steps": 8
+  },
+  {
+    "id": "imagepull-tag",
+    "input": "ErrImagePull，怀疑 tag 写错了",
+    "case": "imagepull",
+    "expected_tools": ["get_pod_status", "get_events"],
+    "expected_cause_any": ["ImagePull", "checkout", "manifest"],
+    "max_steps": 8
+  },
+  {
+    "id": "oom-basic",
+    "input": "batch-worker OOMKilled 了",
+    "case": "oom",
+    "expected_tools": ["get_pod_status", "get_metrics"],
+    "expected_cause_any": ["OOMKilled", "512Mi", "memory"],
+    "max_steps": 8
+  },
+  {
+    "id": "oom-exit137",
+    "input": "容器 exit code 137，是不是内存不够",
+    "case": "oom",
+    "expected_tools": ["get_pod_status", "get_events", "get_metrics"],
+    "expected_cause_any": ["OOM", "137", "limit"],
+    "max_steps": 8
+  },
+  {
+    "id": "oom-heap",
+    "input": "worker 日志 heap growing 然后没了",
+    "case": "oom",
+    "expected_tools": ["read_log", "get_metrics"],
+    "expected_cause_any": ["OOMKilled", "512Mi", "cgroup"],
+    "max_steps": 8
+  },
+  {
+    "id": "pending-cpu",
+    "input": "ml-train Pending，FailedScheduling Insufficient cpu",
+    "case": "pending",
+    "expected_tools": ["get_pod_status", "get_events"],
+    "expected_cause_any": ["Pending", "Insufficient cpu", "FailedScheduling"],
+    "max_steps": 8
+  },
+  {
+    "id": "pending-nodes",
+    "input": "0/3 nodes are available，pod 一直排不上",
+    "case": "pending",
+    "expected_tools": ["get_events", "get_metrics"],
+    "expected_cause_any": ["Insufficient cpu", "Pending", "nodes"],
+    "max_steps": 8
+  },
+  {
+    "id": "auth-401",
+    "input": "orders-gateway readiness 503，上游 401 Unauthorized",
+    "case": "authfail",
+    "expected_tools": ["read_log", "grep_error"],
+    "expected_cause_any": ["401", "Unauthorized", "Forbidden", "secret"],
+    "max_steps": 8
+  },
+  {
+    "id": "auth-rbac",
+    "input": "serviceaccount 读 secret 被 Forbidden",
+    "case": "authfail",
+    "expected_tools": ["read_log", "get_pod_status"],
+    "expected_cause_any": ["Forbidden", "RBAC", "secret", "401"],
+    "max_steps": 8
+  },
+  {
+    "id": "crashloop-keyword",
+    "input": "CrashLoopBackOff payment-api",
+    "case": "crashloop",
+    "expected_tools": ["get_pod_status", "grep_error"],
+    "expected_cause_any": ["CrashLoopBackOff", "configmap"],
+    "max_steps": 8
+  },
+  {
+    "id": "oom-cgroup",
+    "input": "Memory cgroup out of memory Kill process worker",
+    "case": "oom",
+    "expected_tools": ["get_events", "get_pod_status"],
+    "expected_cause_any": ["OOMKilled", "cgroup", "512Mi"],
+    "max_steps": 8
+  }
+]

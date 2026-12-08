@@ -1,0 +1,2 @@
+POD                       CPU(cores)   MEMORY(bytes)
+checkout-5c6d7-abc12      0m           0Mi

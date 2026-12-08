@@ -1,0 +1,4 @@
+2026-12-08T10:11:02Z level=info msg="starting payment-api"
+2026-12-08T10:11:02Z level=info msg="loading config from CONFIGMAP_NAME=payment-config"
+2026-12-08T10:11:02Z level=error msg="configmap \"payment-config\" not found"
+2026-12-08T10:11:02Z level=fatal msg="refusing to start without DB_DSN" exit_code=1
