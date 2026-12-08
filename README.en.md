@@ -2,11 +2,11 @@
 
 [中文](README.md) · English
 
-Practice troubleshooting loop: paste a K8s / service error, run `plan → tool_call → observe → answer` with read-only tools, print a likely cause and suggested commands. Failed tools retry; session files go under `data/`.
+Practice troubleshooting tool. Paste a K8s / service error; it runs `plan → tool_call → observe → answer` with read-only tools and prints a likely cause plus suggested commands. Failed tools retry; sessions go under `data/`.
 
-Demo and eval use `testdata/fixtures/`. Set `OPENAI_API_KEY` for an OpenAI-compatible planner; otherwise the local stub is used.
+Demo and eval use `testdata/fixtures/`. Set `OPENAI_API_KEY` for an OpenAI-compatible planner; otherwise the local stub runs.
 
-Tools are read-only and reject args like `delete`, `apply`, and `kubectl exec`.
+Tools are read-only. Args like `delete`, `apply`, and `kubectl exec` return an error.
 
 ## Quick start
 
