@@ -2,13 +2,13 @@
 
 [中文](README.md) · English
 
-Small read-only troubleshooting agent loop for resume / practice: paste a K8s or service error, it runs `plan → tool_call → observe → answer`, calls read-only tools, then returns a likely cause plus suggested commands. Tool failures retry once; session state lands under `data/`.
+Small practice project: paste a K8s / service error, it loops `plan → tool_call → observe → answer` with read-only tools, then prints a likely cause and suggested commands. Failed tools retry once; session files go under `data/`.
 
-Default path needs **no cluster and no API key**. Demo and eval use canned files under `testdata/fixtures/`. Optional OpenAI-compatible planner if `OPENAI_API_KEY` is set; on failure it falls back to the stub.
+Default path uses `testdata/fixtures/` — no real cluster, no API key. Set `OPENAI_API_KEY` if you want an OpenAI-compatible planner; on failure it falls back to the local stub.
 
-Tools refuse write-like args (`delete`, `apply`, `kubectl exec`, …) on purpose.
+Tools refuse write-like args (`delete`, `apply`, `kubectl exec`, …). This will not mutate your cluster.
 
-Numbers below are from a local `make eval` run, not production accuracy.
+Numbers below are from a local `make eval` run.
 
 ## Quick start
 
