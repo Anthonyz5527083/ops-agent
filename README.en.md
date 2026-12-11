@@ -1,25 +1,112 @@
+<div align="center">
+
 # ops-agent
+
+**A K8s / service troubleshooting tool: paste an error, and it runs `plan → tool_call → observe → answer` with read-only tools and prints a likely cause plus suggested commands**
 
 [中文](README.md) · English
 
-Practice troubleshooting tool. Paste a K8s / service error; it runs `plan → tool_call → observe → answer` with read-only tools and prints a likely cause plus suggested commands. Failed tools retry; sessions go under `data/`.
+![Go](https://img.shields.io/github/go-mod/go-version/Anthonyz5527083/ops-agent)
+![License](https://img.shields.io/github/license/Anthonyz5527083/ops-agent)
 
-Demo and eval use `testdata/fixtures/`. Set `OPENAI_API_KEY` for an OpenAI-compatible planner; otherwise the local stub runs.
+</div>
+
+A practice project. Failed tools retry, and sessions go under `data/`. Demo and eval use the data in `testdata/fixtures/`. Set `OPENAI_API_KEY` for an OpenAI-compatible planner; otherwise the local stub runs.
 
 Tools are read-only. Args like `delete`, `apply`, and `kubectl exec` return an error.
 
+## Run example
+
+Output of `./bin/ops-agent run -case crashloop`:
+
+```
+case=crashloop session=sess-1796973184015846972 steps=6
+step 1: tool_call get_pod_status
+  ok, NAME                         READY   STATUS             RESTARTS   AGE payment-a...
+step 2: tool_call get_events
+  ok, LAST SEEN   TYPE      REASON      OBJECT                        MESSAGE 45s     ...
+step 3: tool_call read_log
+  error: fixture crashloop/missing.log: open testdata/fixtures/crashloop/missing.log: no such file or directory (attempt 1)
+step 4: tool_call read_log
+  ok, 2026-12-08T10:11:02Z level=info msg="starting payment-api" 2026-12-08T10:11:02Z ...
+step 5: tool_call grep_error
+  ok, matched: - CrashLoopBackOff - Back-off restarting failed container - configmap "...
+step 6: answer
+---
+结论：CrashLoopBackOff，锅在配置而不是镜像。
+证据：pod_status 显示 Last State=Error exit=1；events 有 configmap "payment-config" not found；日志 fatal refusing to start without DB_DSN。
+建议（只读核对，别直接改生产）：
+
+likely cause: CrashLoopBackOff：容器起不来，根因是缺失的 configmap payment-config（DB_DSN 没挂上），exit code 1
+  $ kubectl -n default get pod payment-api-7d9f8b-xk2nq -o yaml | head
+  $ kubectl -n default get configmap payment-config
+  $ kubectl -n default describe pod payment-api-7d9f8b-xk2nq | sed -n '/Events/,+20p'
+
+
+(session saved to data/sess-1796973184015846972.json)
+```
+
+At step 3 `read_log` fails to read `missing.log`; step 4 retries and reads `app.log`.
+
 ## Quick start
 
-Go 1.22+.
+Go 1.22+ (tested locally on 1.27).
 
 ```bash
-make test
-make demo
-make eval
+git clone https://github.com/Anthonyz5527083/ops-agent.git
+cd ops-agent
+
+make test    # unit tests
+make demo    # crashloop / imagepull / oom
+make eval    # 15 eval cases
+```
+
+Single run:
+
+```bash
+make build
+./bin/ops-agent run -case crashloop
+./bin/ops-agent run -input "batch-worker OOMKilled exit 137"
+./bin/ops-agent eval
+```
+
+With a model:
+
+```bash
+export OPENAI_API_KEY=sk-...
+# or OPS_AGENT_LLM=openai
+# optional OPS_AGENT_MODEL / OPENAI_BASE_URL
 ./bin/ops-agent run -case crashloop
 ```
 
-## Eval (local stub)
+## How the loop works
+
+```mermaid
+flowchart LR
+  in["Error input"] --> plan["planner<br/>picks tool_call or answer"]
+  plan -- tool_call --> tool["Read-only tool<br/>reads fixtures / local files"]
+  tool --> obs["Result goes into the session<br/>hypotheses · tools called · failures"]
+  obs --> plan
+  plan -- answer --> out["Answer<br/>likely cause + suggested commands"]
+```
+
+The loop keeps going until it gives an answer or hits max steps (default 8). The default planner is the stub, which orders the tools by case (crashloop / imagepull / oom / …). With an API key it plans through an OpenAI-compatible API.
+
+## Tools
+
+| Tool | What it does | Data source |
+|---|---|---|
+| `get_pod_status` | Deployment/Pod status summary | fixture `pod_status.txt` |
+| `get_events` | Sample kubectl events | fixture `events.txt` |
+| `read_log` | Reads a log excerpt | fixture `app.log` (or a given file name) |
+| `grep_error` | Pulls out keywords like CrashLoopBackOff / OOMKilled | logs / events / status |
+| `get_metrics` | CPU / memory excerpt | fixture `metrics.txt` |
+
+## Eval
+
+How it was measured: 15 cases in `testdata/eval/cases.json`; each gives an input, the expected tool subset, and cause keywords; run with the stub + fixtures. A tool hit is counted against the expected set (extra calls still pass), and one matching cause keyword is enough.
+
+Latest local run (`make eval`, no API key):
 
 | | |
 |---|---|
@@ -27,6 +114,38 @@ make eval
 | tool-hit rate | **100%** |
 | cause-hit rate | **100%** |
 | avg steps | **5.33** |
+| retry example | crashloop: `read_log` first hits the missing `missing.log`, then reads `app.log` after the failure |
+
+Scenarios:
+
+| case | scenario |
+|---|---|
+| **crashloop** | missing configmap, `DB_DSN` not mounted, exit 1 |
+| **imagepull** | pull access denied / manifest unknown |
+| **oom** | 512Mi limit, cgroup OOM, exit 137 |
+| **pending** | Insufficient cpu, 0/3 nodes |
+| **authfail** | upstream 401, RBAC secret read fails |
+
+## Layout
+
+```
+cmd/ops-agent/          CLI: run / eval
+internal/agent/         loop, session, stub / openai planner
+internal/tools/         read-only tools
+internal/fixtures/      case parsing
+internal/eval/          eval
+testdata/fixtures/      five scenarios
+testdata/eval/          cases.json
+data/                   session JSON (gitignored)
+```
+
+## Troubleshooting
+
+- **No make**: `go test ./...`, or `go build -o bin/ops-agent ./cmd/ops-agent`
+- **demo can't find fixtures**: run from the repo root
+- **See a failed retry**: `./bin/ops-agent run -case crashloop`
+- **Force the stub**: unset `OPENAI_API_KEY` and `OPS_AGENT_LLM`
+- **refused write-like arg**: args contain apply / delete / exec
 
 ## License
 
