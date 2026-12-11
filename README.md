@@ -1,36 +1,54 @@
+<div align="center">
+
 # ops-agent
+
+**K8s / 服务排障小工具：输入一段报错，按 `plan → tool_call → observe → answer` 调只读工具，给出可能原因和建议命令**
 
 中文 · [English](README.en.md)
 
-练手写的排障小工具。丢一段 K8s / 服务报错进来，按 `plan → tool_call → observe → answer` 转几圈，调只读工具，最后给出可能原因和建议命令。工具失败会重试；会话状态写在 `data/`。
+![Go](https://img.shields.io/github/go-mod/go-version/Anthonyz5527083/ops-agent)
+![License](https://img.shields.io/github/license/Anthonyz5527083/ops-agent)
 
-demo / eval 用 `testdata/fixtures/` 里的数据。设 `OPENAI_API_KEY` 可走 OpenAI-compatible 规划，否则用本地 stub。
+</div>
+
+练手项目。工具失败会重试，会话状态写在 `data/`。demo 和 eval 用 `testdata/fixtures/` 里的数据。设 `OPENAI_API_KEY` 可走 OpenAI-compatible 规划，否则用本地 stub。
 
 工具只读。`delete` / `apply` / `kubectl exec` 这类参数会直接返回错误。
 
-## 循环怎么转
+## 运行示例
+
+`./bin/ops-agent run -case crashloop` 的输出：
 
 ```
-输入报错
-  → planner 选下一步（tool_call 或 answer）
-  → 只读 tool 读 fixture / 本地文件
-  → 结果写进 session（假设、已调工具、失败次数）
-  → 给出答案，或跑到 max steps（默认 8）
+case=crashloop session=sess-1796973184015846972 steps=6
+step 1: tool_call get_pod_status
+  ok, NAME                         READY   STATUS             RESTARTS   AGE payment-a...
+step 2: tool_call get_events
+  ok, LAST SEEN   TYPE      REASON      OBJECT                        MESSAGE 45s     ...
+step 3: tool_call read_log
+  error: fixture crashloop/missing.log: open testdata/fixtures/crashloop/missing.log: no such file or directory (attempt 1)
+step 4: tool_call read_log
+  ok, 2026-12-08T10:11:02Z level=info msg="starting payment-api" 2026-12-08T10:11:02Z ...
+step 5: tool_call grep_error
+  ok, matched: - CrashLoopBackOff - Back-off restarting failed container - configmap "...
+step 6: answer
+---
+结论：CrashLoopBackOff，锅在配置而不是镜像。
+证据：pod_status 显示 Last State=Error exit=1；events 有 configmap "payment-config" not found；日志 fatal refusing to start without DB_DSN。
+建议（只读核对，别直接改生产）：
+
+likely cause: CrashLoopBackOff：容器起不来，根因是缺失的 configmap payment-config（DB_DSN 没挂上），exit code 1
+  $ kubectl -n default get pod payment-api-7d9f8b-xk2nq -o yaml | head
+  $ kubectl -n default get configmap payment-config
+  $ kubectl -n default describe pod payment-api-7d9f8b-xk2nq | sed -n '/Events/,+20p'
+
+
+(session saved to data/sess-1796973184015846972.json)
 ```
 
-默认 planner 是 stub，按 case（crashloop / imagepull / oom / …）排工具顺序。有 API key 时用 OpenAI-compatible 接口做规划。
+第 3 步 `read_log` 读 `missing.log` 失败，第 4 步重试后读到 `app.log`。
 
-## 工具
-
-| 工具 | 干什么 | 数据从哪来 |
-|---|---|---|
-| `get_pod_status` | Deployment/Pod 状态摘要 | fixture `pod_status.txt` |
-| `get_events` | kubectl events 样例 | fixture `events.txt` |
-| `read_log` | 读日志片段 | fixture `app.log`（或指定文件名） |
-| `grep_error` | 抽 CrashLoopBackOff / OOMKilled 一类关键词 | 日志 / events / status |
-| `get_metrics` | CPU / 内存片段 | fixture `metrics.txt` |
-
-## 跑起来
+## 快速开始
 
 Go 1.22+（本机测的是 1.27）。
 
@@ -61,6 +79,29 @@ export OPENAI_API_KEY=sk-...
 ./bin/ops-agent run -case crashloop
 ```
 
+## 循环怎么转
+
+```mermaid
+flowchart LR
+  in["输入报错"] --> plan["planner<br/>选 tool_call 或 answer"]
+  plan -- tool_call --> tool["只读 tool<br/>读 fixture / 本地文件"]
+  tool --> obs["结果写进 session<br/>假设 · 已调工具 · 失败次数"]
+  obs --> plan
+  plan -- answer --> out["给出答案<br/>可能原因 + 建议命令"]
+```
+
+循环一直转到给出答案，或跑到 max steps（默认 8）。默认 planner 是 stub，按 case（crashloop / imagepull / oom / …）排工具顺序。有 API key 时用 OpenAI-compatible 接口做规划。
+
+## 工具
+
+| 工具 | 干什么 | 数据从哪来 |
+|---|---|---|
+| `get_pod_status` | Deployment/Pod 状态摘要 | fixture `pod_status.txt` |
+| `get_events` | kubectl events 样例 | fixture `events.txt` |
+| `read_log` | 读日志片段 | fixture `app.log`（或指定文件名） |
+| `grep_error` | 抽 CrashLoopBackOff / OOMKilled 一类关键词 | 日志 / events / status |
+| `get_metrics` | CPU / 内存片段 | fixture `metrics.txt` |
+
 ## 评测
 
 怎么测的：`testdata/eval/cases.json` 15 条；每条给输入、期望工具子集、原因关键词；跑 stub + fixture。工具命中按期望集合算（多调也算过），原因关键词命中一个即可。
@@ -77,11 +118,13 @@ export OPENAI_API_KEY=sk-...
 
 剧本：
 
-- **crashloop** — 缺 configmap，`DB_DSN` 没挂上，exit 1
-- **imagepull** — pull access denied / manifest unknown
-- **oom** — 512Mi limit，cgroup OOM，exit 137
-- **pending** — Insufficient cpu，0/3 nodes
-- **authfail** — 上游 401，RBAC 读 secret 失败
+| case | 场景 |
+|---|---|
+| **crashloop** | 缺 configmap，`DB_DSN` 没挂上，exit 1 |
+| **imagepull** | pull access denied / manifest unknown |
+| **oom** | 512Mi limit，cgroup OOM，exit 137 |
+| **pending** | Insufficient cpu，0/3 nodes |
+| **authfail** | 上游 401，RBAC 读 secret 失败 |
 
 ## 目录
 
