@@ -101,11 +101,39 @@ make build
 
 ```mermaid
 flowchart LR
-  in["输入报错"] --> plan["planner<br/>选 tool_call 或 answer"]
-  plan -- tool_call --> tool["只读 tool<br/>读 fixture / 本地文件"]
-  tool --> obs["结果写进 session<br/>假设 · 已调工具 · 失败次数"]
-  obs --> plan
-  plan -- answer --> out["给出答案<br/>可能原因 + 建议命令"]
+  user["<b>使用者</b><br/>[使用者]<br/>输入一段报错<br/>或指定 case"]
+
+  subgraph oa["ops-agent [Go 命令行]"]
+    direction LR
+    loop["<b>loop</b><br/>[组件: Go]<br/>循环调度<br/>plan → tool_call<br/>→ observe → answer<br/>默认最多 8 步"]
+    planner["<b>planner</b><br/>[组件: Go]<br/>选 tool_call 或 answer<br/>默认 stub<br/>有 API key 时用 LLM"]
+    tools["<b>只读 tools</b><br/>[组件: Go]<br/>get_pod_status · get_events<br/>read_log · grep_error<br/>get_metrics"]
+    store["<b>session</b><br/>[组件: Go]<br/>假设 · 已调工具<br/>失败次数 · 历史"]
+
+    loop -- "请求下一步" --> planner
+    loop -- "执行 tool_call" --> tools
+    tools -- "结果" --> store
+    store -- "历史和状态" --> loop
+  end
+
+  llm["<b>OpenAI-compatible 接口</b><br/>[外部系统]<br/>可选规划"]
+  fix[("<b>testdata/fixtures/</b><br/>[文件]<br/>pod_status · events<br/>app.log · metrics")]
+  data[("<b>data/</b><br/>[文件]<br/>会话 JSON")]
+  out["<b>答案</b><br/>[输出]<br/>可能原因<br/>+ 建议命令"]
+
+  user -- "run -case / -input" --> oa
+  planner -. "请求规划" .-> llm
+  tools -- "读取" --> fix
+  store -- "每步保存" --> data
+  loop -- "answer" --> out
+
+  classDef person fill:#08427b,stroke:#052e56,color:#ffffff
+  classDef sys fill:#1168bd,stroke:#0b4884,color:#ffffff
+  classDef ext fill:#8a8a8a,stroke:#6b6b6b,color:#ffffff
+  class user person
+  class loop,planner,tools,store,fix,data sys
+  class llm,out ext
+  style oa fill:#fafafa,stroke:#8a8a8a,stroke-dasharray:6 4
 ```
 
 循环一直转到给出答案，或跑到 max steps（默认 8）。默认 planner 是 stub，按 case（crashloop / imagepull / oom / …）排工具顺序。有 API key 时用 OpenAI-compatible 接口做规划。
