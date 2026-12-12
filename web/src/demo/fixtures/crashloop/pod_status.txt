@@ -1,0 +1,17 @@
+NAME                         READY   STATUS             RESTARTS   AGE
+payment-api-7d9f8b-xk2nq     0/1     CrashLoopBackOff   6 (48s ago)  8m
+
+Containers:
+  payment:
+    State:          Waiting
+      Reason:       CrashLoopBackOff
+    Last State:     Terminated
+      Reason:       Error
+      Exit Code:    1
+      Started:      Mon, 08 Dec 2026 10:11:02 +0000
+      Finished:     Mon, 08 Dec 2026 10:11:02 +0000
+    Ready:          False
+    Restart Count:  6
+Environment:
+  CONFIGMAP_NAME: payment-config   (from field / optional=false)
+  DB_DSN:         <set to the key 'dsn' in configmap 'payment-config'>  Optional: false

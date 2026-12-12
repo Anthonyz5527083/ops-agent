@@ -4,12 +4,15 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/Anthonyz5527083/ops-agent/internal/agent"
 	"github.com/Anthonyz5527083/ops-agent/internal/eval"
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
+	"github.com/Anthonyz5527083/ops-agent/internal/server"
 	"github.com/Anthonyz5527083/ops-agent/internal/tools"
 )
 
@@ -23,6 +26,8 @@ func main() {
 		os.Exit(cmdRun(os.Args[2:]))
 	case "eval":
 		os.Exit(cmdEval(os.Args[2:]))
+	case "serve":
+		os.Exit(cmdServe(os.Args[2:]))
 	case "help", "-h", "--help":
 		usage()
 	default:
@@ -39,6 +44,7 @@ Usage:
   ops-agent run  -case crashloop
   ops-agent run  -input "payment-api CrashLoopBackOff"
   ops-agent eval [-cases testdata/eval/cases.json]
+  ops-agent serve [-addr 127.0.0.1:8080]   HTTP API + web UI
 
 Env:
   OPENAI_API_KEY / OPS_AGENT_LLM=openai   optional LLM planner (default: stub, offline)
@@ -144,4 +150,45 @@ func defaultInput(caseID string) string {
 	default:
 		return caseID
 	}
+}
+
+func cmdServe(args []string) int {
+	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	addr := fs.String("addr", "127.0.0.1:8080", "listen address")
+	dataDir := fs.String("data", "data", "session json directory")
+	fixDir := fs.String("fixtures", "testdata/fixtures", "fixtures root")
+	casesPath := fs.String("cases", "testdata/eval/cases.json", "eval cases json")
+	webDir := fs.String("web", "web/dist", "built frontend directory (served if it exists)")
+	_ = fs.Parse(args)
+
+	web := *webDir
+	if st, err := os.Stat(web); err != nil || !st.IsDir() {
+		web = ""
+	}
+	srv := &server.Server{
+		Fix:         fixtures.Root{Dir: *fixDir},
+		DataDir:     *dataDir,
+		EvalDir:     filepath.Join(*dataDir, "eval"),
+		CasesPath:   *casesPath,
+		Planner:     buildPlanner(),
+		PlannerName: plannerName(),
+		WebDir:      web,
+	}
+	fmt.Printf("ops-agent serve on http://%s (planner=%s)\n", *addr, srv.PlannerName)
+	if web == "" {
+		fmt.Printf("frontend build %s not found; serving API only\n", *webDir)
+	}
+	if err := http.ListenAndServe(*addr, srv.Handler()); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	return 0
+}
+
+func plannerName() string {
+	llm := strings.ToLower(os.Getenv("OPS_AGENT_LLM"))
+	if os.Getenv("OPENAI_API_KEY") != "" || llm == "openai" {
+		return "openai"
+	}
+	return "stub"
 }

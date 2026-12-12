@@ -79,6 +79,24 @@ export OPENAI_API_KEY=sk-...
 ./bin/ops-agent run -case crashloop
 ```
 
+## 网页界面
+
+React 前端在 `web/`。需要 Node 20+。
+
+```bash
+cd web
+npm install
+npm run build
+cd ..
+
+make build
+./bin/ops-agent serve        # http://127.0.0.1:8080
+```
+
+页面有排障、会话记录、评测三部分。排障会显示场景里的 Pod 状态、每一步工具调用和输出，以及诊断结论；会话记录读 `data/` 下的 JSON。后端没连上时，页面回放 `web/src/demo/sessions.json` 里保存的会话，并标明「演示数据」。
+
+改前端时可以分开跑：`./bin/ops-agent serve`，另开一个终端 `cd web && npm run dev`，打开 http://127.0.0.1:5173。
+
 ## 循环怎么转
 
 ```mermaid
@@ -129,7 +147,8 @@ flowchart LR
 ## 目录
 
 ```
-cmd/ops-agent/          CLI：run / eval
+cmd/ops-agent/          CLI：run / eval / serve
+internal/server/        serve 用的 HTTP 接口
 internal/agent/         循环、session、stub / openai planner
 internal/tools/         只读工具
 internal/fixtures/      case 解析
@@ -137,6 +156,7 @@ internal/eval/          评测
 testdata/fixtures/      五个场景
 testdata/eval/          cases.json
 data/                   会话 JSON（gitignore）
+web/                    React 前端
 ```
 
 ## 常见排障

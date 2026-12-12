@@ -1,0 +1,5 @@
+2026-12-08T12:00:01Z level=info msg="worker started batch_size=5000"
+2026-12-08T12:00:08Z level=info msg="loaded 5000 jobs into memory"
+2026-12-08T12:00:15Z level=warn msg="heap growing" alloc_mi=480
+2026-12-08T12:00:18Z level=warn msg="heap growing" alloc_mi=510
+# --- process killed by cgroup OOM killer; no further lines ---

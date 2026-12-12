@@ -1,0 +1,347 @@
+[
+  {
+    "source": "data/sess-1796973778120142793.json",
+    "session": {
+      "id": "sess-1796973778120142793",
+      "created_at": "2026-12-11T18:22:58.120142793+11:00",
+      "updated_at": "2026-12-11T18:22:58.121870616+11:00",
+      "user_input": "payment-api CrashLoopBackOff, configmap maybe missing",
+      "case_id": "crashloop",
+      "hypotheses": [
+        "CrashLoopBackOff：容器起不来，根因是缺失的 configmap payment-config（DB_DSN 没挂上），exit code 1"
+      ],
+      "tools_called": [
+        "get_pod_status",
+        "get_events",
+        "read_log",
+        "grep_error"
+      ],
+      "fail_counts": {
+        "read_log": 1
+      },
+      "history": [
+        {
+          "Tool": "get_pod_status",
+          "Args": {
+            "case": "crashloop"
+          },
+          "Output": "NAME                         READY   STATUS             RESTARTS   AGE\npayment-api-7d9f8b-xk2nq     0/1     CrashLoopBackOff   6 (48s ago)  8m\n\nContainers:\n  payment:\n    State:          Waiting\n      Reason:       CrashLoopBackOff\n    Last State:     Terminated\n      Reason:       Error\n      Exit Code:    1\n      Started:      Mon, 08 Dec 2026 10:11:02 +0000\n      Finished:     Mon, 08 Dec 2026 10:11:02 +0000\n    Ready:          False\n    Restart Count:  6\nEnvironment:\n  CONFIGMAP_NAME: payment-config   (from field / optional=false)\n  DB_DSN:         <set to the key 'dsn' in configmap 'payment-config'>  Optional: false\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "get_events",
+          "Args": {
+            "case": "crashloop"
+          },
+          "Output": "LAST SEEN   TYPE      REASON      OBJECT                        MESSAGE\n45s         Warning   Failed      pod/payment-api-7d9f8b-xk2nq  Error: configmap \"payment-config\" not found\n44s         Warning   BackOff     pod/payment-api-7d9f8b-xk2nq  Back-off restarting failed container payment in pod payment-api-7d9f8b-xk2nq_default\n2m          Normal    Pulled      pod/payment-api-7d9f8b-xk2nq  Successfully pulled image \"registry.example/payment-api:1.4.2\"\n2m          Normal    Created     pod/payment-api-7d9f8b-xk2nq  Created container payment\n2m          Normal    Started     pod/payment-api-7d9f8b-xk2nq  Started container payment\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "read_log",
+          "Args": {
+            "case": "crashloop",
+            "path": "missing.log"
+          },
+          "Output": "",
+          "Err": "fixture crashloop/missing.log: open testdata/fixtures/crashloop/missing.log: no such file or directory",
+          "Attempt": 1
+        },
+        {
+          "Tool": "read_log",
+          "Args": {
+            "case": "crashloop",
+            "path": "app.log"
+          },
+          "Output": "2026-12-08T10:11:02Z level=info msg=\"starting payment-api\"\n2026-12-08T10:11:02Z level=info msg=\"loading config from CONFIGMAP_NAME=payment-config\"\n2026-12-08T10:11:02Z level=error msg=\"configmap \\\"payment-config\\\" not found\"\n2026-12-08T10:11:02Z level=fatal msg=\"refusing to start without DB_DSN\" exit_code=1\n",
+          "Err": "",
+          "Attempt": 2
+        },
+        {
+          "Tool": "grep_error",
+          "Args": {
+            "case": "crashloop"
+          },
+          "Output": "matched:\n- CrashLoopBackOff\n- Back-off restarting failed container\n- configmap \"payment-config\" not found",
+          "Err": "",
+          "Attempt": 1
+        }
+      ],
+      "final_answer": "结论：CrashLoopBackOff，锅在配置而不是镜像。\n证据：pod_status 显示 Last State=Error exit=1；events 有 configmap \"payment-config\" not found；日志 fatal refusing to start without DB_DSN。\n建议（只读核对，别直接改生产）：",
+      "final_cause": "CrashLoopBackOff：容器起不来，根因是缺失的 configmap payment-config（DB_DSN 没挂上），exit code 1",
+      "commands": [
+        "kubectl -n default get pod payment-api-7d9f8b-xk2nq -o yaml | head",
+        "kubectl -n default get configmap payment-config",
+        "kubectl -n default describe pod payment-api-7d9f8b-xk2nq | sed -n '/Events/,+20p'"
+      ],
+      "steps_used": 6,
+      "retried": true
+    }
+  },
+  {
+    "source": "data/sess-1796973404157049234.json",
+    "session": {
+      "id": "sess-1796973404157049234",
+      "created_at": "2026-12-11T18:16:44.157049234+11:00",
+      "updated_at": "2026-12-11T18:16:44.158279391+11:00",
+      "user_input": "checkout ImagePullBackOff Failed to pull image",
+      "case_id": "imagepull",
+      "hypotheses": [
+        "ImagePullBackOff：镜像 registry.example/checkout:2.0.0 拉不下来（pull access denied / manifest unknown）"
+      ],
+      "tools_called": [
+        "get_pod_status",
+        "get_events",
+        "grep_error"
+      ],
+      "fail_counts": {},
+      "history": [
+        {
+          "Tool": "get_pod_status",
+          "Args": {
+            "case": "imagepull"
+          },
+          "Output": "NAME                      READY   STATUS             RESTARTS   AGE\ncheckout-5c6d7-abc12      0/1     ImagePullBackOff   0          4m\n\nContainers:\n  checkout:\n    State:          Waiting\n      Reason:       ImagePullBackOff\n    Ready:          False\n    Restart Count:  0\n    Image:          registry.example/checkout:2.0.0\n    Image ID:\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "get_events",
+          "Args": {
+            "case": "imagepull"
+          },
+          "Output": "LAST SEEN   TYPE      REASON           OBJECT                       MESSAGE\n1m          Warning   Failed           pod/checkout-5c6d7-abc12     Failed to pull image \"registry.example/checkout:2.0.0\": rpc error: code = Unknown desc = pull access denied, repository does not exist or may require authorization\n1m          Warning   Failed           pod/checkout-5c6d7-abc12     Error: ErrImagePull\n50s         Warning   Failed           pod/checkout-5c6d7-abc12     Failed to pull image \"registry.example/checkout:2.0.0\": manifest unknown\n48s         Warning   BackOff          pod/checkout-5c6d7-abc12     Back-off pulling image \"registry.example/checkout:2.0.0\"\n48s         Warning   Failed           pod/checkout-5c6d7-abc12     Error: ImagePullBackOff\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "grep_error",
+          "Args": {
+            "case": "imagepull"
+          },
+          "Output": "matched:\n- ImagePullBackOff\n- ErrImagePull\n- Failed to pull image\n- pull access denied\n- manifest unknown",
+          "Err": "",
+          "Attempt": 1
+        }
+      ],
+      "final_answer": "结论：ImagePullBackOff，容器根本没起来，不是业务逻辑崩了。\n证据：events 连续 Failed to pull image + ErrImagePull；pod_status Image=registry.example/checkout:2.0.0，无 Image ID。\n建议：",
+      "final_cause": "ImagePullBackOff：镜像 registry.example/checkout:2.0.0 拉不下来（pull access denied / manifest unknown）",
+      "commands": [
+        "kubectl -n default describe pod checkout-5c6d7-abc12 | sed -n '/Events/,+25p'",
+        "kubectl -n default get deploy checkout -o jsonpath='{.spec.template.spec.containers[*].image}{\"\\n\"}'"
+      ],
+      "steps_used": 4,
+      "retried": false
+    }
+  },
+  {
+    "source": "data/sess-1796973215996726587.json",
+    "session": {
+      "id": "sess-1796973215996726587",
+      "created_at": "2026-12-11T18:13:35.996726587+11:00",
+      "updated_at": "2026-12-11T18:13:35.998556317+11:00",
+      "user_input": "batch-worker OOMKilled exit 137",
+      "case_id": "oom",
+      "hypotheses": [
+        "OOMKilled：batch-worker 内存顶到 512Mi limit，cgroup OOM killer 杀掉进程（exit 137）"
+      ],
+      "tools_called": [
+        "get_pod_status",
+        "get_events",
+        "get_metrics",
+        "read_log",
+        "grep_error"
+      ],
+      "fail_counts": {},
+      "history": [
+        {
+          "Tool": "get_pod_status",
+          "Args": {
+            "case": "oom"
+          },
+          "Output": "NAME              READY   STATUS      RESTARTS     AGE\nbatch-worker-0    0/1     OOMKilled   3 (20s ago)  12m\n\nContainers:\n  worker:\n    State:          Waiting\n      Reason:       CrashLoopBackOff\n    Last State:     Terminated\n      Reason:       OOMKilled\n      Exit Code:    137\n      Started:      Mon, 08 Dec 2026 12:00:01 +0000\n      Finished:     Mon, 08 Dec 2026 12:00:18 +0000\n    Ready:          False\n    Restart Count:  3\n    Limits:\n      memory:  512Mi\n    Requests:\n      memory:  256Mi\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "get_events",
+          "Args": {
+            "case": "oom"
+          },
+          "Output": "LAST SEEN   TYPE      REASON      OBJECT                     MESSAGE\n30s         Warning   OOMKilling  pod/batch-worker-0         Memory cgroup out of memory: Kill process 1842 (worker) score 0 or sacrifice child\n28s         Warning   Started     pod/batch-worker-0         Container worker was OOMKilled\n27s         Normal    Killing     pod/batch-worker-0         Stopping container worker\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "get_metrics",
+          "Args": {
+            "case": "oom"
+          },
+          "Output": "POD               CPU(cores)   MEMORY(bytes)   MEMORY_LIMIT\nbatch-worker-0    180m         511Mi           512Mi\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "read_log",
+          "Args": {
+            "case": "oom"
+          },
+          "Output": "2026-12-08T12:00:01Z level=info msg=\"worker started batch_size=5000\"\n2026-12-08T12:00:08Z level=info msg=\"loaded 5000 jobs into memory\"\n2026-12-08T12:00:15Z level=warn msg=\"heap growing\" alloc_mi=480\n2026-12-08T12:00:18Z level=warn msg=\"heap growing\" alloc_mi=510\n# --- process killed by cgroup OOM killer; no further lines ---\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "grep_error",
+          "Args": {
+            "case": "oom"
+          },
+          "Output": "matched:\n- CrashLoopBackOff\n- OOMKilled",
+          "Err": "",
+          "Attempt": 1
+        }
+      ],
+      "final_answer": "结论：OOMKilled，limit 512Mi 太紧（或 batch 一次吃太多）。\n证据：Last State=OOMKilled exit=137；events 有 Memory cgroup out of memory；metrics 511Mi / 512Mi。\n建议：",
+      "final_cause": "OOMKilled：batch-worker 内存顶到 512Mi limit，cgroup OOM killer 杀掉进程（exit 137）",
+      "commands": [
+        "kubectl -n default get pod batch-worker-0 -o jsonpath='{.status.containerStatuses[0].lastState}{\"\\n\"}'",
+        "kubectl -n default top pod batch-worker-0",
+        "kubectl -n default get pod batch-worker-0 -o jsonpath='{.spec.containers[0].resources}{\"\\n\"}'"
+      ],
+      "steps_used": 6,
+      "retried": false
+    }
+  },
+  {
+    "source": "data/eval/eval-pending-cpu.json",
+    "session": {
+      "id": "eval-pending-cpu",
+      "created_at": "2026-12-11T18:13:35.984693893+11:00",
+      "updated_at": "2026-12-11T18:13:35.985369693+11:00",
+      "user_input": "ml-train Pending，FailedScheduling Insufficient cpu",
+      "case_id": "pending",
+      "hypotheses": [
+        "Pending / FailedScheduling：0/3 nodes available，Insufficient cpu（请求 8 核）"
+      ],
+      "tools_called": [
+        "get_pod_status",
+        "get_events",
+        "get_metrics",
+        "grep_error"
+      ],
+      "fail_counts": {},
+      "history": [
+        {
+          "Tool": "get_pod_status",
+          "Args": {
+            "case": "pending"
+          },
+          "Output": "NAME          READY   STATUS    RESTARTS   AGE\nml-train-0    0/1     Pending   0          6m\n\nConditions:\n  Type           Status\n  PodScheduled   False\nEvents: FailedScheduling — Insufficient cpu\nRequests:\n  cpu:     8\n  memory:  16Gi\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "get_events",
+          "Args": {
+            "case": "pending"
+          },
+          "Output": "LAST SEEN   TYPE      REASON             OBJECT                    MESSAGE\n2m          Warning   FailedScheduling   pod/ml-train-0            0/3 nodes are available: 3 Insufficient cpu. preemption: 0/3 nodes are available: 3 No preemption victims found for incoming pod.\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "get_metrics",
+          "Args": {
+            "case": "pending"
+          },
+          "Output": "NODE     CPU_ALLOC   CPU_REQ_SUM   CPU_FREE\nnode-a   8           7.5           0.5\nnode-b   8           7.2           0.8\nnode-c   8           6.9           1.1\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "grep_error",
+          "Args": {
+            "case": "pending"
+          },
+          "Output": "matched:\n- Insufficient cpu\n- 0/3 nodes are available",
+          "Err": "",
+          "Attempt": 1
+        }
+      ],
+      "final_answer": "结论：Pod 还在 Pending，调度不上去，不是 CrashLoop。\n证据：events FailedScheduling Insufficient cpu；metrics 三台节点剩余都 < 8 核。\n建议：",
+      "final_cause": "Pending / FailedScheduling：0/3 nodes available，Insufficient cpu（请求 8 核）",
+      "commands": [
+        "kubectl get pod ml-train-0 -o yaml | sed -n '/requests:/,/limits:/p'",
+        "kubectl describe nodes | grep -A6 'Allocated resources'"
+      ],
+      "steps_used": 5,
+      "retried": false
+    }
+  },
+  {
+    "source": "data/eval/eval-auth-401.json",
+    "session": {
+      "id": "eval-auth-401",
+      "created_at": "2026-12-11T18:13:35.986266907+11:00",
+      "updated_at": "2026-12-11T18:13:35.987169483+11:00",
+      "user_input": "orders-gateway readiness 503，上游 401 Unauthorized",
+      "case_id": "authfail",
+      "hypotheses": [
+        "上游 401 Unauthorized + RBAC Forbidden：serviceaccount orders-reader 读不了 secret/partner-token"
+      ],
+      "tools_called": [
+        "get_pod_status",
+        "read_log",
+        "grep_error",
+        "get_events"
+      ],
+      "fail_counts": {},
+      "history": [
+        {
+          "Tool": "get_pod_status",
+          "Args": {
+            "case": "authfail"
+          },
+          "Output": "NAME                     READY   STATUS    RESTARTS   AGE\norders-gateway-2kz9p     0/1     Running   0          9m\n\nContainers:\n  gateway:\n    State:          Running\n    Ready:          False (readiness failed)\n    Restart Count:  0\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "read_log",
+          "Args": {
+            "case": "authfail"
+          },
+          "Output": "2026-12-08T14:22:01Z level=info msg=\"calling upstream https://api.partner.internal/v1/orders\"\n2026-12-08T14:22:01Z level=error msg=\"upstream returned 401 Unauthorized\" body=\"{\\\"error\\\":\\\"invalid_token\\\"}\"\n2026-12-08T14:22:01Z level=error msg=\"refresh token failed: Forbidden 403 — serviceaccount orders-reader cannot get secret/partner-token\"\n",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "grep_error",
+          "Args": {
+            "case": "authfail"
+          },
+          "Output": "matched:\n- 401",
+          "Err": "",
+          "Attempt": 1
+        },
+        {
+          "Tool": "get_events",
+          "Args": {
+            "case": "authfail"
+          },
+          "Output": "LAST SEEN   TYPE      REASON    OBJECT                     MESSAGE\n1m          Warning   Failed    pod/orders-gateway-2kz9p   Readiness probe failed: HTTP probe failed with statuscode: 503\n3m          Normal    Pulled    pod/orders-gateway-2kz9p   Successfully pulled image \"registry.example/orders-gateway:0.9.1\"\n",
+          "Err": "",
+          "Attempt": 1
+        }
+      ],
+      "final_answer": "结论：服务在跑但就绪失败，锅在凭证 / RBAC，不是 CPU。\n证据：日志 upstream 401 invalid_token，refresh 时 403 cannot get secret/partner-token；readiness 503。\n建议：",
+      "final_cause": "上游 401 Unauthorized + RBAC Forbidden：serviceaccount orders-reader 读不了 secret/partner-token",
+      "commands": [
+        "kubectl -n default auth can-i get secret/partner-token --as=system:serviceaccount:default:orders-reader",
+        "kubectl -n default describe sa orders-reader"
+      ],
+      "steps_used": 5,
+      "retried": false
+    }
+  }
+]

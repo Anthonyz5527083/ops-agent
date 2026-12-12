@@ -79,6 +79,24 @@ export OPENAI_API_KEY=sk-...
 ./bin/ops-agent run -case crashloop
 ```
 
+## Web UI
+
+The React frontend is in `web/`. Needs Node 20+.
+
+```bash
+cd web
+npm install
+npm run build
+cd ..
+
+make build
+./bin/ops-agent serve        # http://127.0.0.1:8080
+```
+
+The page has three parts: diagnose, sessions, and eval. Diagnose shows the pod status in the scenario, each tool call with its output, and the conclusion; sessions reads the JSON under `data/`. When the backend is not connected, the page replays saved sessions from `web/src/demo/sessions.json` and marks them as demo data.
+
+For frontend work, run `./bin/ops-agent serve` and, in another terminal, `cd web && npm run dev`, then open http://127.0.0.1:5173.
+
 ## How the loop works
 
 ```mermaid
@@ -129,7 +147,8 @@ Scenarios:
 ## Layout
 
 ```
-cmd/ops-agent/          CLI: run / eval
+cmd/ops-agent/          CLI: run / eval / serve
+internal/server/        HTTP API used by serve
 internal/agent/         loop, session, stub / openai planner
 internal/tools/         read-only tools
 internal/fixtures/      case parsing
@@ -137,6 +156,7 @@ internal/eval/          eval
 testdata/fixtures/      five scenarios
 testdata/eval/          cases.json
 data/                   session JSON (gitignored)
+web/                    React frontend
 ```
 
 ## Troubleshooting

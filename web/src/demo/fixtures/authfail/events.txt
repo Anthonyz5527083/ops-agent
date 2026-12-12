@@ -1,0 +1,3 @@
+LAST SEEN   TYPE      REASON    OBJECT                     MESSAGE
+1m          Warning   Failed    pod/orders-gateway-2kz9p   Readiness probe failed: HTTP probe failed with statuscode: 503
+3m          Normal    Pulled    pod/orders-gateway-2kz9p   Successfully pulled image "registry.example/orders-gateway:0.9.1"

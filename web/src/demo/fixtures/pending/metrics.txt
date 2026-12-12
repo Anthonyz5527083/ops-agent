@@ -1,0 +1,4 @@
+NODE     CPU_ALLOC   CPU_REQ_SUM   CPU_FREE
+node-a   8           7.5           0.5
+node-b   8           7.2           0.8
+node-c   8           6.9           1.1

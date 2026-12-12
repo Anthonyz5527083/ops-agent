@@ -1,0 +1,11 @@
+NAME                      READY   STATUS             RESTARTS   AGE
+checkout-5c6d7-abc12      0/1     ImagePullBackOff   0          4m
+
+Containers:
+  checkout:
+    State:          Waiting
+      Reason:       ImagePullBackOff
+    Ready:          False
+    Restart Count:  0
+    Image:          registry.example/checkout:2.0.0
+    Image ID:

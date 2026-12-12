@@ -1,0 +1,3 @@
+2026-12-08T14:22:01Z level=info msg="calling upstream https://api.partner.internal/v1/orders"
+2026-12-08T14:22:01Z level=error msg="upstream returned 401 Unauthorized" body="{\"error\":\"invalid_token\"}"
+2026-12-08T14:22:01Z level=error msg="refresh token failed: Forbidden 403 — serviceaccount orders-reader cannot get secret/partner-token"

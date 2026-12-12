@@ -1,6 +1,6 @@
 BIN := bin
 
-.PHONY: all build demo test eval vet fmt tidy clean
+.PHONY: all build demo test eval serve web vet fmt tidy clean
 
 all: build
 
@@ -26,6 +26,14 @@ test:
 ## eval: 跑 testdata/eval/cases.json
 eval: build
 	./$(BIN)/ops-agent eval
+
+## web: 安装依赖并构建前端到 web/dist
+web:
+	cd web && npm install && npm run build
+
+## serve: 启动 HTTP 接口和网页界面 http://127.0.0.1:8080
+serve: build
+	./$(BIN)/ops-agent serve
 
 vet:
 	go vet ./...

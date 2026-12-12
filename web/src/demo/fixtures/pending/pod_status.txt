@@ -1,0 +1,10 @@
+NAME          READY   STATUS    RESTARTS   AGE
+ml-train-0    0/1     Pending   0          6m
+
+Conditions:
+  Type           Status
+  PodScheduled   False
+Events: FailedScheduling — Insufficient cpu
+Requests:
+  cpu:     8
+  memory:  16Gi

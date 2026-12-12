@@ -1,0 +1,6 @@
+LAST SEEN   TYPE      REASON           OBJECT                       MESSAGE
+1m          Warning   Failed           pod/checkout-5c6d7-abc12     Failed to pull image "registry.example/checkout:2.0.0": rpc error: code = Unknown desc = pull access denied, repository does not exist or may require authorization
+1m          Warning   Failed           pod/checkout-5c6d7-abc12     Error: ErrImagePull
+50s         Warning   Failed           pod/checkout-5c6d7-abc12     Failed to pull image "registry.example/checkout:2.0.0": manifest unknown
+48s         Warning   BackOff          pod/checkout-5c6d7-abc12     Back-off pulling image "registry.example/checkout:2.0.0"
+48s         Warning   Failed           pod/checkout-5c6d7-abc12     Error: ImagePullBackOff

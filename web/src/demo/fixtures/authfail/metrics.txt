@@ -1,0 +1,2 @@
+POD                      CPU(cores)   MEMORY(bytes)
+orders-gateway-2kz9p     25m          96Mi
