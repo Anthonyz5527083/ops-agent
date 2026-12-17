@@ -97,6 +97,49 @@ make build
 
 改前端时可以分开跑：`./bin/ops-agent serve`，另开一个终端 `cd web && npm run dev`，打开 http://127.0.0.1:5173。
 
+## 干净电脑演示
+
+电脑上还没有这个项目时，按下面做。需要 Git、Go 1.22+、Node 20+。
+
+先确认：
+
+```bash
+git --version
+go version
+node -v
+npm -v
+```
+
+没有 Git、Go 或 Node 时，先安装再继续。
+
+```bash
+git clone https://github.com/Anthonyz5527083/ops-agent.git
+cd ops-agent
+
+cd web
+npm install
+npm run build
+cd ..
+
+go build -o bin/ops-agent ./cmd/ops-agent
+./bin/ops-agent serve
+```
+
+打开 http://127.0.0.1:8080 。右上角显示「已连接后端」再开始演示。显示「演示数据」说明后端没连上，页面回放的是保存过的会话。
+
+Windows 如果没有 `make`，用上面的 `go build`。生成的文件是 `bin/ops-agent.exe`，启动命令改成：
+
+```bash
+.\bin\ops-agent.exe serve
+```
+
+网页起不来时，可以只跑命令行：
+
+```bash
+./bin/ops-agent run -case crashloop
+./bin/ops-agent eval
+```
+
 ## 循环怎么转
 
 ```mermaid
