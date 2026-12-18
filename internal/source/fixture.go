@@ -1,0 +1,86 @@
+package source
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// Fixture reads testdata/fixtures/<case>/ files.
+type Fixture struct {
+	Dir string
+}
+
+func NewFixture(dir string) *Fixture {
+	if dir == "" {
+		dir = filepath.Join("testdata", "fixtures")
+	}
+	return &Fixture{Dir: dir}
+}
+
+func (f *Fixture) Mode() Mode { return ModeFixture }
+
+func (f *Fixture) caseDir(caseID string) string {
+	return filepath.Join(f.Dir, caseID)
+}
+
+func (f *Fixture) readFile(caseID, name string) (string, error) {
+	if caseID == "" {
+		return "", fmt.Errorf("fixture: need case=")
+	}
+	if strings.Contains(caseID, "..") || strings.ContainsAny(caseID, "/\\") {
+		return "", fmt.Errorf("fixture: bad case %q", caseID)
+	}
+	p := filepath.Join(f.caseDir(caseID), name)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return "", fmt.Errorf("fixture %s/%s: %w", caseID, name, err)
+	}
+	return string(b), nil
+}
+
+func (f *Fixture) PodStatus(q Query) (string, error) {
+	return f.readFile(q.Case, "pod_status.txt")
+}
+
+func (f *Fixture) Events(q Query) (string, error) {
+	return f.readFile(q.Case, "events.txt")
+}
+
+func (f *Fixture) Log(q Query) (string, error) {
+	name := "app.log"
+	if q.Path != "" {
+		base := q.Path
+		if i := strings.LastIndex(q.Path, "/"); i >= 0 {
+			base = q.Path[i+1:]
+		}
+		if base != "" {
+			name = base
+		}
+	}
+	return f.readFile(q.Case, name)
+}
+
+func (f *Fixture) Metrics(q Query) (string, error) {
+	s, err := f.readFile(q.Case, "metrics.txt")
+	if err != nil {
+		return "no metrics fixture for this case", nil
+	}
+	return s, nil
+}
+
+// ListCases returns fixture folder names.
+func (f *Fixture) ListCases() ([]string, error) {
+	entries, err := os.ReadDir(f.Dir)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			out = append(out, e.Name())
+		}
+	}
+	return out, nil
+}
