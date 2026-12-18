@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"github.com/Anthonyz5527083/ops-agent/internal/agent"
 	"github.com/Anthonyz5527083/ops-agent/internal/eval"
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
+	"github.com/Anthonyz5527083/ops-agent/internal/source"
 	"github.com/Anthonyz5527083/ops-agent/internal/tools"
 )
 
@@ -26,12 +26,14 @@ type Server struct {
 	EvalDir   string
 	CasesPath string
 	Planner   agent.Planner
-	// PlannerName is "stub" or "openai", reported to the UI.
+	// PlannerName is the display label reported to the UI.
 	PlannerName string
 	// WebDir is the built frontend (web/dist). Empty disables static serving.
 	WebDir string
 	// SourceMode is "fixture" or "kubectl".
-	SourceMode string
+	SourceMode     string
+	Namespace, Pod string
+	Kubectl        *source.Kubectl
 	// LearnedDir is where -record style saves go for API runs with record=true.
 	LearnedDir string
 }
@@ -50,10 +52,6 @@ type caseInfo struct {
 var caseOrder = []string{"crashloop", "imagepull", "oom", "pending", "authfail"}
 
 var fixtureFiles = []string{"pod_status.txt", "events.txt", "app.log", "metrics.txt"}
-
-func (s *Server) registry() *tools.Registry {
-	return tools.RegistryFromFixtures(s.Fix)
-}
 
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
@@ -80,17 +78,21 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	} {
 		list = append(list, toolInfo{Name: t.Name(), Description: t.Description()})
 	}
-	ids, err := s.Fix.ListCases()
-	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
-		return
+	var ids []string
+	if s.SourceMode != "kubectl" {
+		var err error
+		ids, err = s.Fix.ListCases()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
 	}
 	sort.Slice(ids, func(i, j int) bool {
 		return caseRank(ids[i]) < caseRank(ids[j]) || (caseRank(ids[i]) == caseRank(ids[j]) && ids[i] < ids[j])
 	})
 	cases := []caseInfo{}
 	for _, id := range ids {
-		c := caseInfo{ID: id, DefaultInput: DefaultInput(id), Files: map[string]string{}}
+		c := caseInfo{ID: id, DefaultInput: agent.DefaultInput, Files: map[string]string{}}
 		for _, name := range fixtureFiles {
 			if txt, err := s.Fix.ReadFile(id, name); err == nil {
 				c.Files[name] = txt
@@ -115,6 +117,8 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"planner":     s.PlannerName,
+		"namespace":   s.Namespace,
+		"pod":         s.Pod,
 		"source":      firstNonEmpty(s.SourceMode, "fixture"),
 		"max_steps":   8,
 		"tools":       list,
@@ -125,6 +129,7 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 }
 
 type runRequest struct {
+	Record   bool   `json:"record"`
 	Case     string `json:"case"`
 	Input    string `json:"input"`
 	MaxSteps int    `json:"max_steps"`
@@ -136,23 +141,6 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "bad json: "+err.Error())
 		return
 	}
-	req.Case = strings.TrimSpace(req.Case)
-	req.Input = strings.TrimSpace(req.Input)
-	if req.Case != "" {
-		if _, err := os.Stat(s.Fix.CaseDir(req.Case)); err != nil || strings.ContainsAny(req.Case, `/\\.`) {
-			writeErr(w, http.StatusBadRequest, fmt.Sprintf("unknown case %q", req.Case))
-			return
-		}
-	}
-	// same input rules as `ops-agent run`
-	text := req.Input
-	if text == "" && req.Case != "" {
-		text = DefaultInput(req.Case)
-	}
-	if text == "" && req.Case == "" {
-		writeErr(w, http.StatusBadRequest, "need case or input")
-		return
-	}
 	maxSteps := req.MaxSteps
 	if maxSteps <= 0 {
 		maxSteps = 8
@@ -160,29 +148,20 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	if maxSteps > 32 {
 		maxSteps = 32
 	}
-	freePlan := s.PlannerName == "openai" || s.SourceMode == "kubectl"
-	var resolved string
-	if freePlan {
-		resolved = req.Case
-	} else {
-		resolved = fixtures.ResolveCase(text, req.Case)
+	target := agent.Target{Fix: s.Fix, Mode: source.Mode(s.SourceMode), Namespace: s.Namespace, Pod: s.Pod, Kubectl: s.Kubectl}
+	loop := &agent.Loop{Planner: s.Planner, Store: agent.NewStore(s.DataDir), MaxSteps: maxSteps}
+	if req.Record {
+		if s.LearnedDir == "" {
+			writeErr(w, http.StatusBadRequest, "recording is disabled")
+			return
+		}
+		loop.RecordDir = s.LearnedDir
 	}
-	var available []string
-	if s.SourceMode != "kubectl" {
-		available, _ = s.Fix.ListCases()
+	sess, err := target.Prepare(loop, req.Input, req.Case)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
 	}
-	loop := &agent.Loop{
-		Planner:        s.Planner,
-		Tools:          s.registry(),
-		Store:          agent.NewStore(s.DataDir),
-		MaxSteps:       maxSteps,
-		LockCase:       !freePlan,
-		FreePlan:       freePlan,
-		SourceMode:     firstNonEmpty(s.SourceMode, "fixture"),
-		AvailableCases: available,
-	}
-	sess := agent.NewSession("", text, resolved)
-	sess.SourceMode = loop.SourceMode
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	res, err := loop.Run(ctx, sess)
@@ -190,7 +169,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, runResponse(resolved, sess, res))
+	writeJSON(w, http.StatusOK, runResponse(sess.CaseID, sess, res))
 }
 
 func runResponse(resolved string, sess *agent.Session, res *agent.Result) map[string]any {
@@ -321,24 +300,6 @@ func caseRank(id string) int {
 		}
 	}
 	return len(caseOrder)
-}
-
-// DefaultInput matches the CLI defaults used by `ops-agent run -case <id>`.
-func DefaultInput(caseID string) string {
-	switch caseID {
-	case "crashloop":
-		return "payment-api CrashLoopBackOff, configmap maybe missing"
-	case "imagepull":
-		return "checkout ImagePullBackOff Failed to pull image"
-	case "oom":
-		return "batch-worker OOMKilled exit 137"
-	case "pending":
-		return "ml-train Pending FailedScheduling Insufficient cpu"
-	case "authfail":
-		return "orders-gateway 401 Unauthorized Forbidden secret"
-	default:
-		return caseID
-	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

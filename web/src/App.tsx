@@ -12,6 +12,8 @@ const caseLabels: Record<string, string> = {
   oom: '内存超 512Mi limit',
   pending: 'CPU 不足，调度不上',
   authfail: '上游 401 / RBAC',
+  'incident-06': '待诊断样例 06',
+  'incident-07': '待诊断样例 07',
 }
 
 const toolLabels: Record<string, string> = {
@@ -32,7 +34,7 @@ const fileLabels: Record<string, string> = {
 function fmtTime(iso: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString('zh-CN', { hour12: false, timeZone: 'Australia/Sydney' })
+  return d.toLocaleString('zh-CN', { hour12: false })
 }
 
 function podSummary(status: string | undefined): { name: string; ready: string; status: string; restarts: string } | null {
@@ -90,7 +92,9 @@ export default function App() {
       )}
       {mode === 'live' && (
         <div className="banner banner-live" role="status">
-          已连接后端。排障在本机实时运行，工具读取 <code>testdata/fixtures/</code> 里的场景数据。
+          {meta.source === 'kubectl'
+            ? <>通过 kubectl 只读排查 <code>{meta.namespace}/{meta.pod}</code>。评测仍使用本地样例。</>
+            : '已连接后端，工具读取本地场景文件。'}
         </div>
       )}
 
@@ -120,6 +124,8 @@ export default function App() {
 }
 
 function Diagnose({ mode, meta }: { mode: Mode; meta: Meta }) {
+  const livePod = meta.source === 'kubectl'
+  const [record, setRecord] = useState(false)
   const [caseID, setCaseID] = useState<string>(meta.cases[0]?.id ?? '')
   const [input, setInput] = useState<string>('')
   const [running, setRunning] = useState(false)
@@ -163,8 +169,9 @@ function Diagnose({ mode, meta }: { mode: Mode; meta: Meta }) {
     setRunning(true)
     setError('')
     try {
-      const res = await runDiagnosis(mode, text, explicit)
+      const res = await runDiagnosis(mode, text, explicit, record)
       setResult(res)
+      if (record && !res.session.learned_path) setError('录制失败，请检查目录权限或排障步数。诊断结果仍可查看。')
       const n = normalizeHistory(res.session.history).length + 1
       play(n)
     } catch (e) {
@@ -180,13 +187,13 @@ function Diagnose({ mode, meta }: { mode: Mode; meta: Meta }) {
   }
 
   const workloadCase = result ? meta.cases.find((c) => c.id === result.case) : current
-  const summary = podSummary(workloadCase?.files['pod_status.txt'])
+  const summary = podSummary(workloadCase?.files['pod_status.txt'] ?? history.find((o) => o.tool === 'get_pod_status')?.output)
 
   return (
     <div className="diagnose">
       <section className="card input-card">
         <h2>开始排障</h2>
-        <div className="case-grid" role="radiogroup" aria-label="场景">
+        {!livePod && <div className="case-grid" role="radiogroup" aria-label="场景">
           {meta.cases.map((c) => (
             <button
               key={c.id}
@@ -199,13 +206,13 @@ function Diagnose({ mode, meta }: { mode: Mode; meta: Meta }) {
               <span className="case-desc">{caseLabels[c.id] ?? ''}</span>
             </button>
           ))}
-        </div>
+        </div>}
         <label className="field">
-          <span>或者输入一段报错</span>
+          <span>{livePod ? '补充故障现象（可选）' : '或者输入一段报错'}</span>
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder={current ? current.default_input : '例如 batch-worker OOMKilled exit 137'}
+            placeholder={livePod ? '例如 Pod 一直未就绪' : '例如 batch-worker OOMKilled exit 137'}
             rows={2}
           />
         </label>
@@ -218,8 +225,11 @@ function Diagnose({ mode, meta }: { mode: Mode; meta: Meta }) {
               显示全部步骤
             </button>
           )}
+          {mode === 'live' && meta.learned_dir && (
+            <label><input type="checkbox" checked={record} disabled={running} onChange={(e) => setRecord(e.target.checked)} /> 另存回放样例</label>
+          )}
           <span className="hint">
-            {input.trim() === '' && current ? '将使用：' + current.default_input : '按输入内容匹配场景'}
+            {livePod ? meta.namespace + '/' + meta.pod : input.trim() === '' && current ? '已选 ' + current.id : '按输入内容匹配场景'}
           </span>
         </div>
         {error && <p className="error">{error}</p>}
@@ -262,7 +272,7 @@ function Diagnose({ mode, meta }: { mode: Mode; meta: Meta }) {
               </span>
             )}
           </h2>
-          {!result && <p className="empty">选一个场景或输入报错，点「开始排障」。</p>}
+          {!result && <p className="empty">{livePod ? '点击「开始排障」读取 Pod 状态。' : '选一个场景或输入报错，点「开始排障」。'}</p>}
           {result && (
             <>
               {mode === 'demo' && <p className="demo-note">演示数据，来自 {demoSource(result.session.id)}</p>}
@@ -314,16 +324,24 @@ function Conclusion({ session }: { session: Session }) {
   const lines = (session.final_answer ?? '').split('\n').filter((l) => l.trim() !== '')
   return (
     <div className="conclusion">
-      <h3>诊断结论</h3>
+      <h3>诊断结论 {session.diagnosis && <code>{session.diagnosis}</code>}</h3>
+      {!!session.fallback_steps?.length && <p className="demo-note">第 {session.fallback_steps.join('、')} 步使用了离线兜底。</p>}
       {session.final_cause && <p className="cause">{session.final_cause}</p>}
       <div className="answer">
         {lines.map((l, i) => (
           <p key={i}>{l}</p>
         ))}
       </div>
+      {session.evidence?.map((e) => (
+        <div key={e.observation + '-' + e.line}>
+          <h4>第 {e.observation} 次取证 · {e.tool} · 第 {e.line} 行</h4>
+          <pre className="output">{e.quote}</pre>
+        </div>
+      ))}
+      {session.learned_path && <p>已录制到 <code>{session.learned_path}</code></p>}
       {session.commands && session.commands.length > 0 && (
         <>
-          <h4>建议命令（只读核对）</h4>
+          <h4>建议命令（执行前请人工核对）</h4>
           <pre className="output commands">{session.commands.map((c) => '$ ' + c).join('\n')}</pre>
         </>
       )}

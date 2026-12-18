@@ -110,14 +110,14 @@ func TestFixtureReadsAndRejectsBadCase(t *testing.T) {
 		t.Fatal("missing.log should fail so the loop can retry")
 	}
 	m, err := f.Metrics(Query{Case: "no-such-case"})
-	if err != nil || m != "no metrics fixture for this case" {
-		t.Fatalf("metrics fallback: %q %v", m, err)
+	if err == nil || m != "" {
+		t.Fatalf("missing metrics must not count as successful evidence: %q %v", m, err)
 	}
 	cases, err := f.ListCases()
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"authfail", "crashloop", "imagepull", "oom", "pending"}
+	want := []string{"authfail", "crashloop", "imagepull", "incident-06", "incident-07", "oom", "pending"}
 	if !reflect.DeepEqual(cases, want) {
 		t.Fatalf("cases=%v want %v", cases, want)
 	}
@@ -265,5 +265,13 @@ func TestKubectlOnlyReadVerbs(t *testing.T) {
 	}
 	if len(calls) != 6 {
 		t.Fatalf("calls=%d want 6", len(calls))
+	}
+}
+
+func TestKubectlMissingMetricsAreNotEvidence(t *testing.T) {
+	k := NewKubectl()
+	k.Exec = func(string, ...string) (string, error) { return "", errors.New("metrics API unavailable") }
+	if out, err := k.Metrics(Query{Pod: "web-0"}); err == nil || out != "" {
+		t.Fatal("failure was counted as data")
 	}
 }

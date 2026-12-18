@@ -6,10 +6,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Anthonyz5527083/ops-agent/internal/agent"
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
+	"github.com/Anthonyz5527083/ops-agent/internal/source"
 )
 
 func newTestServer(t *testing.T) *Server {
@@ -79,7 +81,7 @@ func TestMetaAndEval(t *testing.T) {
 		Tools []toolInfo `json:"tools"`
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &meta)
-	if len(meta.Cases) != 5 || meta.Cases[0].ID != "crashloop" || len(meta.Tools) != 5 {
+	if len(meta.Cases) != 7 || meta.Cases[0].ID != "crashloop" || len(meta.Tools) != 5 {
 		t.Fatalf("meta cases=%d tools=%d", len(meta.Cases), len(meta.Tools))
 	}
 
@@ -92,5 +94,55 @@ func TestMetaAndEval(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &rep)
 	if rep.Total != 15 || rep.CauseHitRate != 1 {
 		t.Fatalf("eval total=%d cause=%.2f", rep.Total, rep.CauseHitRate)
+	}
+}
+
+func TestLiveRunRecordsAndReplaysBoundPod(t *testing.T) {
+	srv := newTestServer(t)
+	srv.Planner = agent.RulesPlanner{}
+	srv.SourceMode = "kubectl"
+	srv.Namespace, srv.Pod = "test-ns", "unit-4"
+	srv.LearnedDir = filepath.Join(srv.DataDir, "learned")
+	srv.Fix.Dir = filepath.Join(srv.DataDir, "no-fixtures")
+	var calls int
+	srv.Kubectl = &source.Kubectl{Exec: func(name string, args ...string) (string, error) {
+		calls++
+		cmd := strings.Join(args, " ")
+		if name != "kubectl" || !strings.HasPrefix(cmd, "-n test-ns ") || !strings.Contains(cmd, "unit-4") {
+			t.Fatalf("unbound command: %s %s", name, cmd)
+		}
+		if strings.Contains(cmd, "get events") {
+			return "Warning FailedScheduling 0/1 nodes available: Insufficient cpu", nil
+		}
+		return "Pending", nil
+	}}
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/meta", nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), `"pod":"unit-4"`) || !strings.Contains(rec.Body.String(), `"cases":[]`) {
+		t.Fatal(rec.Body.String())
+	}
+	run := func(body string, want int) agent.Session {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		srv.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/run", strings.NewReader(body)))
+		if rec.Code != want {
+			t.Fatalf("status=%d body=%s", rec.Code, rec.Body)
+		}
+		var resp struct{ Session agent.Session }
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		return resp.Session
+	}
+	run(`{"case":"oom"}`, 400)
+	live := run(`{"input":"OOMKilled?","namespace":"other","pod":"other","record":true}`, 200)
+	if calls != 4 || live.SourceMode != "kubectl" || live.Diagnosis != agent.InsufficientCPU || len(live.Evidence) != 1 || live.LearnedPath == "" {
+		t.Fatalf("calls=%d live=%+v", calls, live)
+	}
+	srv.Fix.Dir = srv.LearnedDir
+	srv.SourceMode = "fixture"
+	replay := run(`{"case":"`+filepath.Base(live.LearnedPath)+`"}`, 200)
+	if calls != 4 || replay.SourceMode != "fixture" || replay.Diagnosis != live.Diagnosis || len(replay.Evidence) != 1 || replay.Evidence[0] != live.Evidence[0] {
+		t.Fatalf("replay=%+v", replay)
 	}
 }

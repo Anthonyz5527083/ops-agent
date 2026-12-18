@@ -198,3 +198,21 @@ func fixtureRootForTest(t *testing.T) string {
 	t.Helper()
 	return filepath.Join("..", "..", "testdata", "fixtures")
 }
+
+func TestRecordingsDoNotShareEvidence(t *testing.T) {
+	root := t.TempDir()
+	sess := NewSession("first", "incident", "oom")
+	sess.History = []Observation{{Tool: "read_log", Output: "first run"}}
+	a, err := RecordLearned(root, sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sess.History[0].Output = "second run"
+	b, err := RecordLearned(root, sess)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a == b || readFile(t, filepath.Join(a, "app.log")) != "first run" {
+		t.Fatal("recording overwritten")
+	}
+}

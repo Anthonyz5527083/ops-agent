@@ -20,7 +20,15 @@ func (r Root) CaseDir(caseID string) string {
 	return filepath.Join(r.Dir, caseID)
 }
 
+// ValidName permits one local component. Fixture trees must be trusted.
+func ValidName(s string) bool {
+	return filepath.IsLocal(s) && s != "." && !strings.ContainsAny(s, "/\\:\x00")
+}
+
 func (r Root) ReadFile(caseID, name string) (string, error) {
+	if !ValidName(caseID) || !ValidName(name) {
+		return "", fmt.Errorf("invalid fixture name")
+	}
 	p := filepath.Join(r.CaseDir(caseID), name)
 	b, err := os.ReadFile(p)
 	if err != nil {
@@ -67,6 +75,6 @@ func ResolveCase(input, explicit string) string {
 		strings.Contains(low, "auth"):
 		return "authfail"
 	default:
-		return "crashloop"
+		return ""
 	}
 }

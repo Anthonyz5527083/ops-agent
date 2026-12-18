@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
 )
 
 // Fixture reads testdata/fixtures/<case>/ files.
@@ -29,8 +31,11 @@ func (f *Fixture) readFile(caseID, name string) (string, error) {
 	if caseID == "" {
 		return "", fmt.Errorf("fixture: need case=")
 	}
-	if strings.Contains(caseID, "..") || strings.ContainsAny(caseID, "/\\") {
+	if !fixtures.ValidName(caseID) || strings.Contains(caseID, "..") {
 		return "", fmt.Errorf("fixture: bad case %q", caseID)
+	}
+	if !fixtures.ValidName(name) {
+		return "", fmt.Errorf("fixture: invalid file name")
 	}
 	p := filepath.Join(f.caseDir(caseID), name)
 	b, err := os.ReadFile(p)
@@ -63,11 +68,7 @@ func (f *Fixture) Log(q Query) (string, error) {
 }
 
 func (f *Fixture) Metrics(q Query) (string, error) {
-	s, err := f.readFile(q.Case, "metrics.txt")
-	if err != nil {
-		return "no metrics fixture for this case", nil
-	}
-	return s, nil
+	return f.readFile(q.Case, "metrics.txt")
 }
 
 // ListCases returns fixture folder names.

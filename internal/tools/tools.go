@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
@@ -54,6 +55,7 @@ func (r *Registry) Names() []string {
 	for n := range r.byName {
 		out = append(out, n)
 	}
+	sort.Strings(out)
 	return out
 }
 

@@ -22,12 +22,12 @@ export async function loadMeta(): Promise<{ mode: Mode; meta: Meta }> {
   }
 }
 
-export async function runDiagnosis(mode: Mode, input: string, caseID: string): Promise<RunResult> {
+export async function runDiagnosis(mode: Mode, input: string, caseID: string, record = false): Promise<RunResult> {
   if (mode === 'demo') return demoRun(input, caseID)
   const res = await fetch('/api/run', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ input, case: caseID }),
+    body: JSON.stringify({ input, case: caseID, record }),
   })
   const body = await res.json().catch(() => null)
   if (!res.ok) {

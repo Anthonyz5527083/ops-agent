@@ -1,6 +1,6 @@
 BIN := bin
 
-.PHONY: all build demo test eval serve web vet fmt tidy clean
+.PHONY: all build demo test eval evidence replay serve web vet fmt tidy clean
 
 all: build
 
@@ -11,13 +11,13 @@ build:
 ## demo: 离线跑三个典型 case（不需要集群 / API key）
 demo: build
 	@echo '=== crashloop ==='
-	./$(BIN)/ops-agent run -case crashloop
+	./$(BIN)/ops-agent run -planner rules -case crashloop
 	@echo
 	@echo '=== imagepull ==='
-	./$(BIN)/ops-agent run -case imagepull
+	./$(BIN)/ops-agent run -planner rules -case imagepull
 	@echo
 	@echo '=== oom ==='
-	./$(BIN)/ops-agent run -case oom
+	./$(BIN)/ops-agent run -planner rules -case oom
 
 ## test: 单测（fixture，无网络）
 test:
@@ -29,11 +29,17 @@ eval: build
 
 ## web: 安装依赖并构建前端到 web/dist
 web:
-	cd web && npm install && npm run build
+	cd web && npm ci && npm run build
 
 ## serve: 启动 HTTP 接口和网页界面 http://127.0.0.1:8080
 serve: build
 	./$(BIN)/ops-agent serve
+
+evidence: build
+	./$(BIN)/ops-agent eval -planner rules
+
+replay: build
+	./$(BIN)/ops-agent eval -planner rules -fixtures testdata/k3s -cases testdata/eval/k3s.json -data data/k3s-rules
 
 vet:
 	go vet ./...

@@ -1,0 +1,69 @@
+[
+  {
+    "id": "blind-01",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "crashloop",
+    "expected_tools": [
+      "get_events"
+    ],
+    "expected_cause_any": [
+      "payment-config",
+      "DB_DSN"
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "blind-02",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "imagepull",
+    "expected_tools": [
+      "get_events"
+    ],
+    "expected_cause_any": [
+      "pull access denied",
+      "manifest unknown"
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "blind-03",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "oom",
+    "expected_tools": [
+      "get_pod_status"
+    ],
+    "expected_cause_any": [
+      "512Mi",
+      "memory limit",
+      "内存上限"
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "blind-04",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "pending",
+    "expected_tools": [
+      "get_events"
+    ],
+    "expected_cause_any": [
+      "Insufficient cpu",
+      "CPU 不足",
+      "CPU不足"
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "blind-05",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "authfail",
+    "expected_tools": [
+      "read_log"
+    ],
+    "expected_cause_any": [
+      "partner-token",
+      "orders-reader"
+    ],
+    "max_steps": 8
+  }
+]

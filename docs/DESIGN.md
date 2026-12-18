@@ -1,63 +1,37 @@
-# 设计说明：可接入排障版
+# 取证、规划与回放
 
-## 改了什么
+CLI 和 HTTP 服务为每次请求各建一个 `Loop`。`agent.Target.Prepare` 选择数据源并绑定取证目标，`Planner` 每轮决定下一步。工具执行后，宿主把观察记录写入会话，再交给下一轮规划。默认预算为 8 步，HTTP 请求最多 32 步。前端按保存的观察记录展示过程。
 
-1. **规划**
-   - 离线演示：stub，按五个场景走固定工具顺序，结论预写。
-   - 接模型（`OPENAI_API_KEY` 或 `OPS_AGENT_LLM=openai`）：free plan。下一步工具和结论由模型根据已有证据决定；不先 `ResolveCase` 锁场景。
-   - 模型失败时：若带了已知 fixture `-case`，退回 stub；否则走 EvidencePlanner，按状态→事件→日志→指标→关键词收集后收束。
+## 目标与权限边界
 
-2. **证据来源（`-source` / `OPS_AGENT_SOURCE`）**
-   - `fixture`（默认）：读 `testdata/fixtures/<case>/`，演示和评测用这个。
-   - `kubectl`：只读 `get` / `describe` / `logs` / `top`，参数用 `namespace=`、`pod=`。
-   - `auto`：本机有 kubectl 就走集群，否则 fixture。
+| 来源 | 目标由谁指定 | 工具如何取证 |
+|---|---|---|
+| 本地文件 | `-case` 选择样例，或按输入里的关键字匹配目录。未知输入需明确选择目录。 | 从可信目录读取状态、事件、应用日志和可选指标。文件缺失会记录为失败。 |
+| kubectl | CLI 参数或服务启动参数固定 namespace 和 Pod。模型参数不能改写这两个值。 | 通过独立参数调用 get、describe、logs、top。事件按对象名筛选。指标工具还会查询节点。 |
 
-3. **录制**
-   - `run -record` 把本次工具输出存到 `data/learned/<时间>-<slug>/`（含 `meta.json`）。
-   - 不写回原来的五个 fixture。
+`-source auto` 根据 PATH 是否有 kubectl 选择数据源。`-planner auto` 独立控制规划策略，在集群模式下固定使用本地规则。只有显式选择模型才会把集群观察发往供应商。工具不执行模型生成的命令。服务没有认证，请保持本机监听。Pod 描述、日志、用户输入与会话可能包含敏感信息。
 
-## 为什么改
+## 诊断契约
 
-真实排查时工具顺序不该写死，模型应按证据选型；接集群后也不该先归到五个剧本再读样例。离线 stub + 评测仍然要稳，所以演示路径保留。新场景单独记下，方便以后复用。
+- `rules` 检查状态、事件和日志，依据信号来源判断。证据不足或冲突时返回 `unknown`，全部取证失败时报告错误。
+- `deepseek` 和 `openai` 使用原生函数调用。宿主在执行前验证整批工具名、空参数、重复项和步数预算。模型得到编号后的可见原文。模型返回诊断码、原因、建议与行号，宿主核对行号并提取原文。模型提供的行号可能真实但与结论无关，因此评测还核对工具与预期片段。
+- 本地文件的 `auto` 可以在模型失败时逐步转为规则，记录 `fallback_steps`。显式模型模式禁止回退。`model_usage` 记录可解析的供应商用量。
+- `stub` 保留固定剧本和故意触发的日志重试。`evidence` 依次读取状态、事件、日志、指标和关键词，然后给出摘要。它们均可离线运行。
+- `legacy` 保留自由规划 JSON 接口。模型可根据样例列表选择目录，参数值要求为字符串，数值参数会导致解析失败。它不执行严格引用校验。评测入口不接受 `legacy`、`evidence` 或 `auto`。
 
-## 怎么跑
+## 录制与评测
+
+每次工具调用后，`Store` 通过临时文件和重命名保存会话。启用录制后，正常结束或耗尽步数时，`RecordLearned` 为本次运行创建独立目录，每个来源只保留最近一次成功且非空的内容。录制不会修改内置样例。回放需要显式指定 `-fixtures` 和 `-case`，不会加载旧结论作为诊断输入。回放保留可用证据，完整的重试过程仍需查看会话。
+
+`GET /api/eval` 使用 stub 流程。CLI 支持按数据集对比严格模型与规则。请区分两种事件来源。实时 kubectl 按对象名取事件，可能混入同名旧 Pod 的事件。[K3s 快照](../testdata/k3s/README.md) 通过 UID 关联并对字段做过摘录。回归时应固定同一套输入。
 
 ```bash
-# 离线演示（stub + fixture）
-go run ./cmd/ops-agent run -case crashloop
-
-# 评测（固定 stub）
+go test -count=1 ./...
+go vet ./...
+go test ./internal/server -run TestLiveRunRecordsAndReplaysBoundPod -v
 make eval
-
-# 接模型，自由规划（fixture 下请带 -case，或让模型在 args 里选 case=）
-OPENAI_API_KEY=... go run ./cmd/ops-agent run -case oom -input "batch-worker 内存打满"
-
-# 接集群只读
-go run ./cmd/ops-agent run -source kubectl -namespace default -pod payment-api \
-  -input "payment-api CrashLoopBackOff"
-
-# 诊断后留下场景
-go run ./cmd/ops-agent run -case oom -record
+make evidence
+make replay
 ```
 
-## 边界
-
-- 工具仍然只读；args 里带 apply/delete/exec 会被拒。
-- eval 继续用 stub + 五个 fixture。
-- 没有 kubectl 时 `-source kubectl` 会在调用时失败；没有 API key 时模型路径退回 stub 或 EvidencePlanner。
-- 录制目录默认 `data/learned/`。
-
-## 测试
-
-```bash
-go test ./...   # 不需要 API key，也不需要集群
-make eval       # 15 条，stub + fixture
-```
-
-- EvidencePlanner：没有 case/pod 时直接回答；按状态、事件、日志、指标、关键词的顺序收集；工具失败重试一次，失败两次后换下一个。
-- source：`fixture` / `kubectl` / `auto` 的选择；fixture 拒绝 `..` 和路径分隔符；kubectl 用假的执行函数检查参数，只允许 `get` / `describe` / `logs` / `top`。
-- record：写出证据文件和 `meta.json`，拒绝写进 `testdata/fixtures`。
-- OpenAI planner：用本地起的假 OpenAI 兼容服务，检查请求路径、Authorization 头和模型名，以及 JSON、```json 代码块、空 kind 的解析；HTTP 错误、返回不是 JSON、choices 为空时回退。
-- grep_error：五个 fixture 里的关键词都能匹配到。
-
-范围：请求格式、JSON 解析和失败回退。
+集成测试注入模拟的 kubectl 执行函数，检查 HTTP 请求无法更换目标、集群模式不依赖样例目录、录制回放的诊断和引用一致。真实集群的验证条件及后续计划见 [README](../README.md)。

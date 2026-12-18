@@ -1,0 +1,93 @@
+[
+  {
+    "id": "k3s-01",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "unit-1",
+    "expected_tools": [
+      "get_events"
+    ],
+    "expected_diagnosis": "config_missing",
+    "expected_evidence": [
+      {
+        "tool": "get_events",
+        "contains": "runtime-settings"
+      }
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "k3s-02",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "unit-2",
+    "expected_tools": [
+      "get_events"
+    ],
+    "expected_diagnosis": "image_pull_failed",
+    "expected_evidence": [
+      {
+        "tool": "get_events",
+        "contains": "connection refused"
+      }
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "k3s-03",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "unit-3",
+    "expected_tools": [
+      "get_pod_status"
+    ],
+    "expected_diagnosis": "oom_killed",
+    "expected_evidence": [
+      {
+        "tool": "get_pod_status",
+        "contains": "OOMKilled"
+      }
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "k3s-04",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "unit-4",
+    "expected_tools": [
+      "get_events"
+    ],
+    "expected_diagnosis": "insufficient_cpu",
+    "expected_evidence": [
+      {
+        "tool": "get_events",
+        "contains": "Insufficient cpu"
+      }
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "k3s-05",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "unit-5",
+    "expected_tools": [
+      "read_log"
+    ],
+    "expected_diagnosis": "secret_forbidden",
+    "expected_evidence": [
+      {
+        "tool": "read_log",
+        "contains": "cannot get resource"
+      }
+    ],
+    "max_steps": 8
+  },
+  {
+    "id": "k3s-06",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "unit-6",
+    "expected_tools": [
+      "get_pod_status"
+    ],
+    "expected_diagnosis": "unknown",
+    "expected_evidence": [],
+    "max_steps": 8
+  }
+]

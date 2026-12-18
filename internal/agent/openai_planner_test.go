@@ -66,12 +66,14 @@ func newTestPlanner(t *testing.T, f *fakeLLM, key string, fallback Planner) *Ope
 	t.Helper()
 	srv := httptest.NewServer(f.handler())
 	t.Cleanup(srv.Close)
+	// This suite covers the original free-planning JSON protocol.
 	return &OpenAIPlanner{
-		APIKey:   key,
-		BaseURL:  srv.URL + "/v1",
-		Model:    "test-model",
-		Client:   srv.Client(),
-		Fallback: fallback,
+		LegacyJSON: true,
+		APIKey:     key,
+		BaseURL:    srv.URL + "/v1",
+		Model:      "test-model",
+		Client:     srv.Client(),
+		Fallback:   fallback,
 	}
 }
 

@@ -16,6 +16,11 @@ export interface Session {
   tools_called: string[] | null
   fail_counts: Record<string, number> | null
   history: RawObservation[] | null
+  diagnosis?: string
+  evidence?: { observation: number; line: number; tool: string; quote: string }[]
+  fallback_steps?: number[]
+  learned_path?: string
+  source_mode?: string
   final_answer?: string
   final_cause?: string
   commands?: string[]
@@ -63,6 +68,10 @@ export interface EvalCaseBrief {
 }
 
 export interface Meta {
+  source?: string
+  pod?: string
+  namespace?: string
+  learned_dir?: string
   planner: string
   max_steps: number
   tools: ToolInfo[]

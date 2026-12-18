@@ -1,0 +1,8 @@
+Warning FailedScheduling 0/1 nodes are available: 1 node(s) had untolerated taint(s). preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.
+Warning FailedCreatePodSandBox Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network for sandbox "1d037be94bf51f5026cf771ad6b79a23c4839306f3bd0f9e1d87d9dab417a400": plugin type="flannel" failed (add): failed to load flannel 'subnet.env' file: open /run/flannel/subnet.env: no such file or directory. Check the flannel pod log for this node.
+Warning Failed Failed to pull image "127.0.0.1:5010/local/worker:missing": failed to pull and unpack image "127.0.0.1:5010/local/worker:missing": failed to resolve reference "127.0.0.1:5010/local/worker:missing": failed to do request: Head "https://127.0.0.1:5010/v2/local/worker/manifests/missing": dial tcp 127.0.0.1:5010: connect: connection refused
+Warning Failed Error: ErrImagePull
+Warning Failed Error: ImagePullBackOff
+Normal Scheduled Successfully assigned ops-lab/unit-2 to ops-lab-node
+Normal Pulling Pulling image "127.0.0.1:5010/local/worker:missing"
+Normal BackOff Back-off pulling image "127.0.0.1:5010/local/worker:missing"

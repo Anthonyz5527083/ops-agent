@@ -58,17 +58,20 @@ func RecordLearned(dir string, sess *Session) (string, error) {
 		}
 	}
 
-	slug := slugFrom(sess)
-	id := time.Now().Format("20060102-150405") + "-" + slug
-	outDir := filepath.Join(clean, id)
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
+	if err := os.MkdirAll(clean, 0o700); err != nil {
 		return "", err
 	}
+	// Concurrent HTTP runs can share a slug and second. Never mix their evidence.
+	outDir, err := os.MkdirTemp(clean, time.Now().Format("20060102-150405")+"-*-"+slugFrom(sess))
+	if err != nil {
+		return "", err
+	}
+	id := filepath.Base(outDir)
 
 	written := map[string]string{}
 	for name, body := range files {
 		p := filepath.Join(outDir, name)
-		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			return "", err
 		}
 		written[name] = name
@@ -91,7 +94,7 @@ func RecordLearned(dir string, sess *Session) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(filepath.Join(outDir, "meta.json"), b, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(outDir, "meta.json"), b, 0o600); err != nil {
 		return "", err
 	}
 	return outDir, nil

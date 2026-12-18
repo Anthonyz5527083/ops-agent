@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"strings"
 )
 
@@ -64,11 +65,29 @@ func (k *Kubectl) ns(q Query) string {
 	return "default"
 }
 
+var dnsLabel = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
+
+// ValidateTarget excludes flags, wildcards and field-selector expressions.
+func ValidateTarget(namespace, pod string) error {
+	if len(namespace) > 63 || !dnsLabel.MatchString(namespace) {
+		return fmt.Errorf("kubectl source: invalid namespace")
+	}
+	if pod == "" || len(pod) > 253 {
+		return fmt.Errorf("kubectl source: specify a valid -pod")
+	}
+	for _, part := range strings.Split(pod, ".") {
+		if len(part) > 63 || !dnsLabel.MatchString(part) {
+			return fmt.Errorf("kubectl source: invalid pod name")
+		}
+	}
+	return nil
+}
+
 func (k *Kubectl) needPod(q Query) (string, error) {
 	if q.Pod == "" {
 		return "", fmt.Errorf("kubectl source: need pod= (or name=)")
 	}
-	if strings.Contains(q.Pod, "..") || strings.ContainsAny(q.Pod, " \t\n") {
+	if ValidateTarget(k.ns(q), q.Pod) != nil {
 		return "", fmt.Errorf("kubectl source: bad pod %q", q.Pod)
 	}
 	return q.Pod, nil
@@ -127,11 +146,13 @@ func (k *Kubectl) Log(q Query) (string, error) {
 func (k *Kubectl) Metrics(q Query) (string, error) {
 	ns := k.ns(q)
 	var parts []string
+	haveMetrics := false
 	if q.Pod != "" {
 		out, err := k.exec()("kubectl", "-n", ns, "top", "pod", q.Pod, "--containers")
 		if err != nil {
 			parts = append(parts, "pod metrics: "+err.Error())
 		} else {
+			haveMetrics = strings.TrimSpace(out) != ""
 			parts = append(parts, strings.TrimSpace(out))
 		}
 	}
@@ -139,10 +160,11 @@ func (k *Kubectl) Metrics(q Query) (string, error) {
 	if err != nil {
 		parts = append(parts, "node metrics: "+err.Error())
 	} else {
+		haveMetrics = haveMetrics || strings.TrimSpace(nodes) != ""
 		parts = append(parts, strings.TrimSpace(nodes))
 	}
-	if len(parts) == 0 {
-		return "no metrics available", nil
+	if !haveMetrics {
+		return "", fmt.Errorf("no metrics available: %s", strings.Join(parts, " / "))
 	}
 	return strings.Join(parts, "\n\n"), nil
 }

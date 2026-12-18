@@ -1,0 +1,2 @@
+worker starting
+403 Forbidden secrets "demo-config" is forbidden: User "system:serviceaccount:ops-lab:observer" cannot get resource "secrets" in API group "" in the namespace "ops-lab"

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "grounded-01",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "crashloop",
+    "expected_tools": ["get_events"],
+    "expected_diagnosis": "config_missing",
+    "expected_evidence": [{"tool":"get_events","contains":"payment-config"}]
+  },
+  {
+    "id": "grounded-02",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "imagepull",
+    "expected_tools": ["get_events"],
+    "expected_diagnosis": "image_pull_failed",
+    "expected_evidence": [{"tool":"get_events","contains":"Failed to pull image"}]
+  },
+  {
+    "id": "grounded-03",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "oom",
+    "expected_tools": ["get_pod_status"],
+    "expected_diagnosis": "oom_killed",
+    "expected_evidence": [{"tool":"get_pod_status","contains":"OOMKilled"}]
+  },
+  {
+    "id": "grounded-04",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "pending",
+    "expected_tools": ["get_events"],
+    "expected_diagnosis": "insufficient_cpu",
+    "expected_evidence": [{"tool":"get_events","contains":"Insufficient cpu"}]
+  },
+  {
+    "id": "grounded-05",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "authfail",
+    "expected_tools": ["read_log"],
+    "expected_diagnosis": "secret_forbidden",
+    "expected_evidence": [{"tool":"read_log","contains":"cannot get secret/partner-token"}]
+  },
+  {
+    "id": "grounded-06",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "incident-06",
+    "expected_tools": ["get_pod_status","get_events","read_log"],
+    "expected_diagnosis": "unknown",
+    "expected_evidence": []
+  },
+  {
+    "id": "grounded-07",
+    "input": "服务实例未就绪，请结合证据判断原因。",
+    "case": "incident-07",
+    "expected_tools": ["get_pod_status","get_events","read_log"],
+    "expected_diagnosis": "unknown",
+    "expected_evidence": [{"tool":"get_pod_status","contains":"OOMKilled"}, {"tool":"get_events","contains":"Insufficient cpu"}]
+  }
+]

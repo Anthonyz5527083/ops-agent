@@ -10,22 +10,27 @@ import (
 
 // Session is persisted investigation state.
 type Session struct {
-	ID          string         `json:"id"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-	UserInput   string         `json:"user_input"`
-	CaseID      string         `json:"case_id"`
-	SourceMode  string         `json:"source_mode,omitempty"`
-	LearnedPath string         `json:"learned_path,omitempty"`
-	Hypotheses  []string       `json:"hypotheses"`
-	ToolsCalled []string       `json:"tools_called"`
-	FailCounts  map[string]int `json:"fail_counts"`
-	History     []Observation  `json:"history"`
-	FinalAnswer string         `json:"final_answer,omitempty"`
-	FinalCause  string         `json:"final_cause,omitempty"`
-	Commands    []string       `json:"commands,omitempty"`
-	StepsUsed   int            `json:"steps_used"`
-	Retried     bool           `json:"retried"`
+	FallbackSteps []int          `json:"fallback_steps,omitempty"`
+	ModelUsage    []ModelUsage   `json:"model_usage,omitempty"`
+	ID            string         `json:"id"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+	UserInput     string         `json:"user_input"`
+	CaseID        string         `json:"case_id"`
+	SourceMode    string         `json:"source_mode,omitempty"`
+	LearnedPath   string         `json:"learned_path,omitempty"`
+	Hypotheses    []string       `json:"hypotheses"`
+	ToolsCalled   []string       `json:"tools_called"`
+	FailCounts    map[string]int `json:"fail_counts"`
+	History       []Observation  `json:"history"`
+	FinalAnswer   string         `json:"final_answer,omitempty"`
+	FinalCause    string         `json:"final_cause,omitempty"`
+	Diagnosis     Diagnosis      `json:"diagnosis,omitempty"`
+	Evidence      []Evidence     `json:"evidence,omitempty"`
+	Commands      []string       `json:"commands,omitempty"`
+	Exhausted     bool           `json:"exhausted,omitempty"`
+	StepsUsed     int            `json:"steps_used"`
+	Retried       bool           `json:"retried"`
 }
 
 // Store writes sessions as JSON under Dir.
@@ -42,7 +47,7 @@ func (s *Store) path(id string) string {
 }
 
 func (s *Store) Save(sess *Session) error {
-	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
 		return err
 	}
 	sess.UpdatedAt = time.Now()
@@ -51,7 +56,7 @@ func (s *Store) Save(sess *Session) error {
 		return err
 	}
 	tmp := s.path(sess.ID) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, s.path(sess.ID))
