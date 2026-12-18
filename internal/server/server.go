@@ -30,6 +30,10 @@ type Server struct {
 	PlannerName string
 	// WebDir is the built frontend (web/dist). Empty disables static serving.
 	WebDir string
+	// SourceMode is "fixture" or "kubectl".
+	SourceMode string
+	// LearnedDir is where -record style saves go for API runs with record=true.
+	LearnedDir string
 }
 
 type toolInfo struct {
@@ -48,13 +52,7 @@ var caseOrder = []string{"crashloop", "imagepull", "oom", "pending", "authfail"}
 var fixtureFiles = []string{"pod_status.txt", "events.txt", "app.log", "metrics.txt"}
 
 func (s *Server) registry() *tools.Registry {
-	return tools.NewRegistry(
-		tools.GetPodStatus{Fix: s.Fix},
-		tools.GetEvents{Fix: s.Fix},
-		tools.ReadLog{Fix: s.Fix},
-		tools.GrepError{Fix: s.Fix},
-		tools.GetMetrics{Fix: s.Fix},
-	)
+	return tools.RegistryFromFixtures(s.Fix)
 }
 
 func (s *Server) Handler() http.Handler {
@@ -116,11 +114,13 @@ func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"planner":    s.PlannerName,
-		"max_steps":  8,
-		"tools":      list,
-		"cases":      cases,
-		"eval_cases": briefs,
+		"planner":     s.PlannerName,
+		"source":      firstNonEmpty(s.SourceMode, "fixture"),
+		"max_steps":   8,
+		"tools":       list,
+		"cases":       cases,
+		"eval_cases":  briefs,
+		"learned_dir": s.LearnedDir,
 	})
 }
 
@@ -160,9 +160,29 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	if maxSteps > 32 {
 		maxSteps = 32
 	}
-	resolved := fixtures.ResolveCase(text, req.Case)
-	loop := &agent.Loop{Planner: s.Planner, Tools: s.registry(), Store: agent.NewStore(s.DataDir), MaxSteps: maxSteps}
+	freePlan := s.PlannerName == "openai" || s.SourceMode == "kubectl"
+	var resolved string
+	if freePlan {
+		resolved = req.Case
+	} else {
+		resolved = fixtures.ResolveCase(text, req.Case)
+	}
+	var available []string
+	if s.SourceMode != "kubectl" {
+		available, _ = s.Fix.ListCases()
+	}
+	loop := &agent.Loop{
+		Planner:        s.Planner,
+		Tools:          s.registry(),
+		Store:          agent.NewStore(s.DataDir),
+		MaxSteps:       maxSteps,
+		LockCase:       !freePlan,
+		FreePlan:       freePlan,
+		SourceMode:     firstNonEmpty(s.SourceMode, "fixture"),
+		AvailableCases: available,
+	}
 	sess := agent.NewSession("", text, resolved)
+	sess.SourceMode = loop.SourceMode
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	res, err := loop.Run(ctx, sess)
@@ -329,4 +349,13 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 
 func writeErr(w http.ResponseWriter, status int, msg string) {
 	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+func firstNonEmpty(vals ...string) string {
+	for _, v := range vals {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
 }
