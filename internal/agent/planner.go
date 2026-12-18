@@ -37,6 +37,14 @@ type PlanInput struct {
 	MaxSteps    int
 	StepIndex   int
 	ToolNames   []string
+	// FreePlan: model chooses tools from observations; stub sequence only as fallback for known cases.
+	FreePlan bool
+	// SourceMode is "fixture" or "kubectl".
+	SourceMode string
+	// AvailableCases lists fixture ids when source is fixture.
+	AvailableCases []string
+	// Defaults are locator hints (case/pod/namespace) from the CLI.
+	Defaults map[string]string
 }
 
 // Planner decides the next step. Stub is default; OpenAI is optional.

@@ -15,6 +15,8 @@ type Session struct {
 	UpdatedAt   time.Time      `json:"updated_at"`
 	UserInput   string         `json:"user_input"`
 	CaseID      string         `json:"case_id"`
+	SourceMode  string         `json:"source_mode,omitempty"`
+	LearnedPath string         `json:"learned_path,omitempty"`
 	Hypotheses  []string       `json:"hypotheses"`
 	ToolsCalled []string       `json:"tools_called"`
 	FailCounts  map[string]int `json:"fail_counts"`

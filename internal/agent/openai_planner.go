@@ -14,7 +14,6 @@ import (
 
 // OpenAIPlanner is a thin OpenAI-compatible chat wrapper.
 // Only used when OPENAI_API_KEY is set (or OPS_AGENT_LLM=openai).
-// Falls back is the caller's job — this just implements Planner.
 type OpenAIPlanner struct {
 	APIKey  string
 	BaseURL string
@@ -44,19 +43,27 @@ func NewOpenAIPlanner(fallback Planner) *OpenAIPlanner {
 
 func (p *OpenAIPlanner) Plan(ctx context.Context, in PlanInput) (Step, error) {
 	if p.APIKey == "" {
-		if p.Fallback != nil {
-			return p.Fallback.Plan(ctx, in)
-		}
-		return Step{}, fmt.Errorf("openai planner: no OPENAI_API_KEY")
+		return p.fallbackPlan(ctx, in, fmt.Errorf("openai planner: no OPENAI_API_KEY"))
 	}
 	step, err := p.planOnce(ctx, in)
 	if err != nil {
-		if p.Fallback != nil {
-			return p.Fallback.Plan(ctx, in)
-		}
-		return Step{}, err
+		return p.fallbackPlan(ctx, in, err)
 	}
 	return step, nil
+}
+
+func (p *OpenAIPlanner) fallbackPlan(ctx context.Context, in PlanInput, cause error) (Step, error) {
+	_ = cause
+	if in.FreePlan {
+		if IsKnownFixture(in.CaseID) && p.Fallback != nil {
+			return p.Fallback.Plan(ctx, in)
+		}
+		return (EvidencePlanner{}).Plan(ctx, in)
+	}
+	if p.Fallback != nil {
+		return p.Fallback.Plan(ctx, in)
+	}
+	return Step{}, cause
 }
 
 type chatReq struct {
@@ -85,14 +92,9 @@ type llmStep struct {
 }
 
 func (p *OpenAIPlanner) planOnce(ctx context.Context, in PlanInput) (Step, error) {
-	sys := `You are a read-only Kubernetes/ops troubleshooting planner.
-Reply with ONE JSON object only, no markdown:
-{"kind":"tool_call"|"answer","tool":"...","args":{"case":"..."},"answer":"...","cause":"...","commands":["kubectl ..."]}
-Tools available: ` + strings.Join(in.ToolNames, ", ") + `
-Never suggest apply/delete/exec/patch. Tools only read fixtures or logs.`
-
-	user := fmt.Sprintf("input=%q case=%s step=%d/%d tools_called=%v fails=%v\nhistory:\n%s",
-		in.UserInput, in.CaseID, in.StepIndex, in.MaxSteps, in.ToolsCalled, in.FailCounts, formatHistory(in.History))
+	sys := buildSystemPrompt(in)
+	user := fmt.Sprintf("input=%q case_hint=%s source=%s free_plan=%v step=%d/%d tools_called=%v fails=%v\nhistory:\n%s",
+		in.UserInput, in.CaseID, in.SourceMode, in.FreePlan, in.StepIndex, in.MaxSteps, in.ToolsCalled, in.FailCounts, formatHistory(in.History))
 
 	body, _ := json.Marshal(chatReq{
 		Model: p.Model,
@@ -136,9 +138,10 @@ Never suggest apply/delete/exec/patch. Tools only read fixtures or logs.`
 		ls.Kind = "answer"
 	}
 	if ls.Args == nil {
-		ls.Args = map[string]string{"case": in.CaseID}
+		ls.Args = map[string]string{}
 	}
-	if _, ok := ls.Args["case"]; !ok {
+	// In locked demo mode, keep case filled; in free plan do not force a fixture id.
+	if !in.FreePlan && ls.Args["case"] == "" && in.CaseID != "" {
 		ls.Args["case"] = in.CaseID
 	}
 	return Step{
@@ -151,18 +154,49 @@ Never suggest apply/delete/exec/patch. Tools only read fixtures or logs.`
 	}, nil
 }
 
+func buildSystemPrompt(in PlanInput) string {
+	var b strings.Builder
+	b.WriteString("You are a read-only Kubernetes/ops troubleshooting planner.\n")
+	b.WriteString("Reply with ONE JSON object only, no markdown:\n")
+	b.WriteString("{\"kind\":\"tool_call\"|\"answer\",\"tool\":\"...\",\"args\":{...},\"answer\":\"...\",\"cause\":\"...\",\"commands\":[\"kubectl ...\"]}\n")
+	b.WriteString("Tools: " + strings.Join(in.ToolNames, ", ") + "\n")
+	b.WriteString("Never suggest apply/delete/exec/patch. Tools are read-only.\n")
+	if in.FreePlan {
+		b.WriteString("Free planning: choose the next tool from observations. Do not follow a fixed per-scenario sequence.\n")
+		b.WriteString("Write the final cause from evidence you actually saw.\n")
+		if in.SourceMode == "kubectl" {
+			b.WriteString("Source=kubectl: pass namespace= and pod= (or name=). Optional container= for logs.\n")
+		} else {
+			b.WriteString("Source=fixture: pass case= when reading a demo folder.\n")
+			if len(in.AvailableCases) > 0 {
+				b.WriteString("Available fixture cases: " + strings.Join(in.AvailableCases, ", ") + "\n")
+			}
+		}
+		b.WriteString("case_hint is optional context only; you may ignore it if evidence points elsewhere.\n")
+	} else {
+		b.WriteString("Demo mode: args may include case= for the current fixture.\n")
+	}
+	return b.String()
+}
+
 func formatHistory(hist []Observation) string {
 	if len(hist) == 0 {
-		return "(none)"
+		return "(empty)"
 	}
 	var b strings.Builder
 	for i, o := range hist {
-		fmt.Fprintf(&b, "%d. %s err=%q out=%s\n", i+1, o.Tool, o.Err, truncate(o.Output, 240))
+		fmt.Fprintf(&b, "%d. tool=%s args=%v attempt=%d\n", i+1, o.Tool, o.Args, o.Attempt)
+		if o.Err != "" {
+			fmt.Fprintf(&b, "   err=%s\n", o.Err)
+		} else {
+			fmt.Fprintf(&b, "   out=%s\n", truncate(o.Output, 500))
+		}
 	}
 	return b.String()
 }
 
 func truncate(s string, n int) string {
+	s = strings.ReplaceAll(s, "\n", " ")
 	if len(s) <= n {
 		return s
 	}
