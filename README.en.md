@@ -21,28 +21,39 @@ Both examples have exit code 137. Only the first has a recorded termination reas
 
 ## Development roadmap
 
-**Stage 3 is complete.** Live collection, diagnosis, recording and replay work end to end. The next experiment will measure how much tool selection helps or hurts the same model.
+**Stage 4 is complete.** Providing all three sources in a single request performed best among the model configurations on the new synthetic holdout.
 
 | Stage | Status | Deliverable and acceptance check |
 |---|---|---|
 | 1 · Go investigation loop | Complete | CLI, read-only registry, step limits, retries and session storage. Run 15 scripted checks with `make eval`. |
 | 2 · Grounded model planning | Complete | DeepSeek function calls, batch validation, structured diagnoses and citations. Run `make evidence` for five incident classes and two counterexamples. |
 | 3 · Live collection and replay | Complete | CLI, HTTP and React share the same investigation loop. Live and recorded diagnoses and citations matched for six isolated K3s pods. Run `make replay` on the six bundled snapshots. |
-| 4 · Controlled evaluation | Next | Freeze a new holdout set, compare three configurations of the same model and publish per-case outcomes, failure causes and cost. |
-| 5 · Go service reliability | Planned | Add a read-only client-go source, minimal RBAC and event matching by pod UID. Test cancellation, concurrency limits, session isolation and permission failures under load. |
+| 4 · Controlled evaluation | Complete | Two live DeepSeek repetitions on 14 frozen incidents. [Inspect the paired results](docs/experiments/v1/report.md) and verify the JSON report offline. |
+| 5 · Go service reliability | Next | Add a read-only client-go source, minimal RBAC and event matching by pod UID. Test cancellation, concurrency limits, session isolation and permission failures under load. |
 | 6 · Multi-source investigation | Planned | Correlate Prometheus metrics with Loki logs over the incident window. Test missing, stale and conflicting observations and record failures for replay. |
 
 ### Measuring the effect of the agent
 
-Repeat each holdout incident with the same alert, model version, sampling settings, total token ceiling and diagnosis labels. Disable model fallback and run `rules` separately as an offline baseline.
+On 2026-12-18 we compared three configurations of `deepseek-flash` and an offline baseline. Each saw the same 14 synthetic alerts twice, with no model fallback. The three model arms shared a backend fingerprint, temperature and per-trial token ceiling.
 
-| Group | Input | Comparison |
-|---|---|---|
-| A · Direct | Alert only | Estimate what symptoms alone reveal. |
-| B · Fixed evidence | Alert plus status, events and logs in one request | Compare with A to measure the contribution of evidence. |
-| C · Agent | Alert plus read-only access to the same snapshot | Compare with B to measure the contribution of tool selection and stopping decisions. |
+| Group | Correct | False positives | Correct abstentions | Citation checks | P50 | Tokens |
+|---|---:|---:|---:|---:|---:|---:|
+| A · Alert only | 14/28 | 0/8 | 8/8 | — | 856 ms | 7,776 |
+| B · Fixed status, events and logs | 28/28 | 0/8 | 8/8 | 22/22 | 833 ms | 12,706 |
+| C · Agent-selected tools | 18/28 | 2/8 | 4/8 | 14/22 | 1,450 ms | 40,177 |
+| Offline rules | 28/28 | 0/8 | 8/8 | 22/22 | <1 ms | 0 |
 
-Track accuracy, false positives, correct abstentions, latency and tokens. Check citation support in B and C. Inspect cases where B succeeds and C fails for skipped tools, truncation, budget exhaustion, rejected answers or reasoning errors. Keep all previously tuned cases in the regression suite and freeze the holdout before scoring.
+B gained 14 correct verdicts over A. C lost 10 against B and used 3.16 times as many tokens. Seven responses cited unavailable lines, one violated a JSON field type and two mapped a scheduling taint to CPU shortage. Rules also saturated the benchmark. These repeated synthetic cases cannot establish production accuracy.
+
+```bash
+# Offline audit and baseline
+go run ./cmd/ops-agent compare -verify docs/experiments/v1/report.json
+go run ./cmd/ops-agent compare
+# Billable. Requires DEEPSEEK_API_KEY
+go run ./cmd/ops-agent compare -live -repeat 2 -budget 6144
+```
+
+See [method and cost](docs/EXPERIMENT.md), [per-case results](docs/experiments/v1/report.md) and [frozen snapshot data](testdata/holdout/v1.json). Reserve a new holdout for future changes.
 
 ## Web and live investigations
 

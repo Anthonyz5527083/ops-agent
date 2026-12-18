@@ -69,7 +69,7 @@ func diagnose(history []Observation) (Step, error) {
 	waiting := false
 	for _, o := range history {
 		if o.Tool == "get_pod_status" && o.Err == "" {
-			waiting = waitingForMount.MatchString(strings.Join(visibleLines(o), "\n"))
+			waiting = waitingForMount.MatchString(strings.Join(VisibleLines(o), "\n"))
 		}
 	}
 	var refs []Reference
@@ -77,7 +77,7 @@ func diagnose(history []Observation) (Step, error) {
 	var cause, next string
 	hasData := false
 	for i, o := range history {
-		for j, line := range visibleLines(o) {
+		for j, line := range VisibleLines(o) {
 			if strings.TrimSpace(line) == "" {
 				continue
 			}

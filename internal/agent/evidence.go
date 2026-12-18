@@ -38,9 +38,10 @@ type Evidence struct {
 	Quote string `json:"quote"`
 }
 
+// VisibleLines returns the complete lines the model can cite.
 // The prompt and the resolver share one window. Never complete a citation
 // using an unseen suffix or expose local paths from tool errors.
-func visibleLines(o Observation) []string {
+func VisibleLines(o Observation) []string {
 	if o.Err != "" || o.Output == "" {
 		return nil
 	}
@@ -81,7 +82,7 @@ func groundedAnswer(history []Observation, code Diagnosis, cause, answer string,
 		}
 		seen[ref] = true
 		o := history[ref.Observation-1]
-		lines := visibleLines(o)
+		lines := VisibleLines(o)
 		if ref.Line < 1 || ref.Line > len(lines) || strings.TrimSpace(lines[ref.Line-1]) == "" {
 			return Step{}, fmt.Errorf("evidence line unavailable at %v", ref)
 		}

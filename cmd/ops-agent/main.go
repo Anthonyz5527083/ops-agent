@@ -26,6 +26,8 @@ func main() {
 		os.Exit(cmdServe(os.Args[2:]))
 	case "run":
 		os.Exit(cmdRun(os.Args[2:]))
+	case "compare":
+		os.Exit(cmdCompare(os.Args[2:]))
 	case "eval":
 		os.Exit(cmdEval(os.Args[2:]))
 	case "help", "-h", "--help":
@@ -45,6 +47,8 @@ Usage:
   ops-agent run  -source kubectl -namespace default -pod NAME [-record]
   ops-agent serve [-addr 127.0.0.1:8080] [-source fixture|kubectl|auto] [-planner auto]
   ops-agent run  -input "payment-api CrashLoopBackOff"
+  ops-agent compare -verify docs/experiments/v1/report.json
+  ops-agent compare [-live] [-repeat 2] [-budget 6144] [-out data/compare]
   ops-agent eval [-planner stub|rules|deepseek|openai] [-cases file.json]
 
 Env:

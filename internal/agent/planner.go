@@ -58,6 +58,8 @@ type PlanInput struct {
 // ModelUsage records response metadata without storing any provider messages.
 type ModelUsage struct {
 	Model            string `json:"model"`
+	Fingerprint      string `json:"system_fingerprint,omitempty"`
+	CacheHits        int    `json:"prompt_cache_hit_tokens,omitempty"`
 	ToolCalls        int    `json:"tool_calls"`
 	PromptTokens     int    `json:"prompt_tokens"`
 	CompletionTokens int    `json:"completion_tokens"`

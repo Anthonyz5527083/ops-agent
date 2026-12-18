@@ -14,28 +14,39 @@ go run ./cmd/ops-agent eval -planner rules
 
 ## 开发阶段与计划
 
-**当前进度为阶段 3**。已打通从真实 Pod 取证、诊断、录制到离线回放的流程。下一步先验证 Agent 对诊断质量的影响，再扩展数据源。
+**阶段 4 已完成。** 同一批合成故障上，把状态、事件和日志一次交给 DeepSeek 的效果最好。自主取证的多数失败发生在模型返回答案后的格式和引用校验环节。
 
 | 阶段 | 状态 | 交付与验收 |
 |---|---|---|
 | 1 · Go 排障循环 | 已完成 | CLI、只读工具注册、步数限制、失败重试与会话落盘。用 `make eval` 验证 15 条脚本用例。 |
 | 2 · 模型规划与证据校验 | 已完成 | 支持 DeepSeek 函数调用、批量工具校验、结构化诊断和证据引用。`make evidence` 覆盖 5 类故障及 2 条反例。 |
 | 3 · 集群取证与回放 | 已完成 | kubectl、HTTP、React 页面共用排障逻辑。隔离 K3s 上实测 6 个 Pod，逐例比对录制前后的诊断码和引用。用 `make replay` 复跑仓库中的 6 组快照。 |
-| 4 · 模型与 Agent 对照实验 | 下一阶段 | 新增独立留出集，固定模型版本和预算，比较直接回答、固定取证和自主选工具。输出逐例结果、失败归因及成本。 |
-| 5 · Go 服务可靠性 | 计划中 | 增加 client-go 只读数据源和最小权限示例，按 Pod UID 关联事件。用并发测试验证超时取消、限流、会话隔离和权限不足时的错误处理。 |
+| 4 · 模型与 Agent 对照实验 | 已完成 | 冻结 14 个合成样例，完成两轮 DeepSeek 实测，提供[逐例结果与失败分析](docs/EXPERIMENT.md)和离线复核。 |
+| 5 · Go 服务可靠性 | 下一阶段 | 增加 client-go 只读数据源和最小权限示例，按 Pod UID 关联事件。用并发测试验证超时取消、限流、会话隔离和权限不足时的错误处理。 |
 | 6 · 多源排障 | 计划中 | 接入 Prometheus 和 Loki，按故障时间窗关联指标与日志。用缺失、过期、冲突的观测验证降级与拒答，保存可回放的失败样例。 |
 
-### 下一阶段如何判断 Agent 是否有帮助
+### Agent 给诊断带来了什么？
 
-对同一个新故障，固定告警、模型版本、采样参数和总 Token 上限，重复运行以下三组。禁用模型失败后的规则兜底，另跑 `rules` 作为离线基线。
+2026-12-18，使用同一 `deepseek-flash` 后端、相同告警和 Token 预算跑两轮，禁用回退。每组 28 次试验来自 14 个合成样例，每个样例重复两次。
 
-| 组别 | 模型可用的信息 | 要回答的问题 |
-|---|---|---|
-| A · 直接回答 | 只给告警 | 模型从症状本身能判断多少？ |
-| B · 固定取证 | 告警加预先采集的状态、事件和日志，一次性提交 | 增加证据能改善多少？ |
-| C · Agent | 告警加同一份快照的只读工具，由模型决定读取顺序和何时结束 | 相比 B，自主取证带来哪些收益和损失？ |
+| 组别 | 诊断码正确 | 误报 | 正确拒答 | 有效引用达标 | P50 | 总 Token |
+|---|---:|---:|---:|---:|---:|---:|
+| A · 只给告警 | 14/28 | 0/8 | 8/8 | — | 856 ms | 7,776 |
+| B · 一次提供状态、事件、日志 | 28/28 | 0/8 | 8/8 | 22/22 | 833 ms | 12,706 |
+| C · 模型自行调用只读工具 | 18/28 | 2/8 | 4/8 | 14/22 | 1,450 ms | 40,177 |
+| rules · 离线规则 | 28/28 | 0/8 | 8/8 | 22/22 | <1 ms | 0 |
 
-三组共用诊断标签。逐例统计正确率、误报率、正确拒答率、延迟和 Token 消耗。对有证据的组另核对引用是否支持结论。重点复盘 B 对 C 错的样例，区分漏调工具、上下文截断、预算耗尽、校验拒绝和推理错误。已用于调规则的样例只做回归，留出集在评分前保持冻结。
+**同一轮配对比较**显示，补齐证据后 B 比 A 多答对 14 次。C 比 B 少答对 10 次，其中 7 次引用行号不可用，1 次 JSON 字段类型不符，2 次把节点污点误标为 CPU 不足。C 使用了 B 的 3.16 倍 Token。规则也已满分，这批样例不足以判断复杂生产故障上的表现。
+
+```bash
+# 离线复核归档，或重新运行 rules，两者均不需要密钥
+go run ./cmd/ops-agent compare -verify docs/experiments/v1/report.json
+go run ./cmd/ops-agent compare
+# 仅在已设置 DEEPSEEK_API_KEY 且接受 API 费用时运行
+go run ./cmd/ops-agent compare -live -repeat 2 -budget 6144
+```
+
+详见[实验设计、计分与成本](docs/EXPERIMENT.md)、[逐例报告](docs/experiments/v1/report.md)和[冻结数据](testdata/holdout/v1.json)。后续优化使用新留出集验收。
 
 ## 循环怎么转
 
@@ -171,7 +182,7 @@ go run ./cmd/ops-agent eval -planner rules -cases testdata/eval/blind.json
 ## 目录
 
 ```
-cmd/ops-agent/          CLI 命令 run / serve / eval
+cmd/ops-agent/          CLI 命令 run / serve / eval / compare
 internal/agent/         循环、会话、规划器与证据校验
 internal/tools/         只读工具
 internal/source/        文件与 kubectl 数据源
@@ -179,6 +190,8 @@ internal/server/        HTTP API 与静态资源
 web/                    React 前端
 internal/fixtures/      case 解析
 internal/eval/          评测
+internal/experiment/    对照实验、配对统计与离线复核
+testdata/holdout/       冻结告警、快照与评分依据
 testdata/fixtures/      五类故障和两组反例
 testdata/k3s/           真实 K3s 实验快照
 testdata/eval/          cases.json、blind.json、grounded.json、k3s.json

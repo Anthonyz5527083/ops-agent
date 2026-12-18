@@ -14,9 +14,7 @@ func TestFinalResponseErrors(t *testing.T) {
 		`{"diagnosis":"unknown","answer":"absent"}`: "empty answer or cause",
 	} {
 		var cr chatResp
-		cr.Choices = append(cr.Choices, struct {
-			Message chatMessage `json:"message"`
-		}{Message: chatMessage{Content: content}})
+		cr.Choices = append(cr.Choices, chatChoice{Message: chatMessage{Content: content}})
 		_, err := parseReply(cr, PlanInput{ToolsCalled: []string{"get_events"}})
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %s, got %v", want, err)

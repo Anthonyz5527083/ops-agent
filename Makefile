@@ -1,6 +1,6 @@
 BIN := bin
 
-.PHONY: all build demo test eval evidence replay serve web vet fmt tidy clean
+.PHONY: all build demo test eval evidence replay compare serve web vet fmt tidy clean
 
 all: build
 
@@ -40,6 +40,10 @@ evidence: build
 
 replay: build
 	./$(BIN)/ops-agent eval -planner rules -fixtures testdata/k3s -cases testdata/eval/k3s.json -data data/k3s-rules
+
+## compare: 校验冻结留出集并跑离线规则
+compare: build
+	./$(BIN)/ops-agent compare
 
 vet:
 	go vet ./...

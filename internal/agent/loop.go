@@ -2,11 +2,14 @@ package agent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/Anthonyz5527083/ops-agent/internal/tools"
 )
+
+var ErrStepBudget = errors.New("tool batch exceeds remaining step budget")
 
 // Loop runs plan → tool_call → observe → answer.
 type Loop struct {
@@ -72,7 +75,7 @@ func (l *Loop) Run(ctx context.Context, sess *Session) (*Result, error) {
 				sess.ModelUsage = append(sess.ModelUsage, *plan.Usage)
 			}
 			if err == nil && len(plan.FollowingTools) >= limit-step {
-				err = fmt.Errorf("tool batch exceeds remaining step budget")
+				err = ErrStepBudget
 			}
 			if err != nil {
 				if plan.Usage != nil && l.Store != nil {

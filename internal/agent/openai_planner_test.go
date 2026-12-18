@@ -45,9 +45,7 @@ func (f *fakeLLM) handler() http.HandlerFunc {
 			return
 		}
 		resp := chatResp{}
-		resp.Choices = append(resp.Choices, struct {
-			Message chatMessage `json:"message"`
-		}{Message: chatMessage{Role: "assistant", Content: f.content}})
+		resp.Choices = append(resp.Choices, chatChoice{Message: chatMessage{Role: "assistant", Content: f.content}})
 		_ = json.NewEncoder(w).Encode(resp)
 	}
 }
