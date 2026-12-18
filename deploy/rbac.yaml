@@ -1,0 +1,36 @@
+# Example for the Pod ops-lab/sample. Create the namespace separately.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ops-agent
+  namespace: ops-lab
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ops-agent-reader
+  namespace: ops-lab
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    resourceNames: ["sample"]
+    verbs: ["get"]
+  # Event names are assigned by controllers. The client filters by Pod UID.
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ops-agent-reader
+  namespace: ops-lab
+subjects:
+  - kind: ServiceAccount
+    name: ops-agent
+    namespace: ops-lab
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ops-agent-reader

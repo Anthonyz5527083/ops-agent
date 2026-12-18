@@ -1,6 +1,7 @@
 package experiment
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -130,7 +131,7 @@ func auditRow(r Report, c incident, row Row) error {
 		if index < 0 {
 			return errors.New("unexpected tool")
 		}
-		out, _ := c.sources()[index].Run(nil)
+		out, _ := c.sources()[index].Run(context.Background(), nil)
 		history = append(history, agent.Observation{Tool: name, Output: out})
 	}
 	if len(row.Evidence) > 5 || !row.Predicted.Valid() && len(row.Evidence) > 0 {

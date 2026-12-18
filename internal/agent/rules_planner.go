@@ -46,6 +46,10 @@ func (RulesPlanner) Plan(ctx context.Context, in PlanInput) (Step, error) {
 	if err := ctx.Err(); err != nil {
 		return Step{}, err
 	}
+	// Each observation still costs one step. Only request a batch if it fits.
+	if in.SourceMode == "client-go" && len(in.History) == 0 && in.MaxSteps-in.StepIndex >= 3 {
+		return Step{Kind: "tool_call", Tool: "get_pod_status", FollowingTools: []string{"get_events", "read_log"}}, nil
+	}
 	tried := make(map[string]bool)
 	for _, o := range in.History {
 		tried[o.Tool] = true

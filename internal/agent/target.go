@@ -18,6 +18,7 @@ type Target struct {
 	Mode           source.Mode
 	Namespace, Pod string
 	Kubectl        *source.Kubectl
+	ClientGo       *source.ClientGo
 }
 
 // Prepare binds a fresh, per-request loop to its evidence source.
@@ -26,15 +27,15 @@ func (t Target) Prepare(l *Loop, input, caseID string) (*Session, error) {
 	if t.Mode == "" {
 		t.Mode = source.ModeFixture
 	}
-	reader, err := source.NewReader(t.Mode, t.Fix.Dir, t.Kubectl)
+	reader, err := source.NewReader(t.Mode, t.Fix.Dir, t.Kubectl, t.ClientGo)
 	if err != nil {
 		return nil, err
 	}
 	l.Tools = tools.RegistryFrom(reader)
 	l.SourceMode = string(t.Mode)
-	if t.Mode == source.ModeKubectl {
+	if t.Mode.Live() {
 		if caseID != "" {
-			return nil, fmt.Errorf("cannot combine a fixture case with kubectl")
+			return nil, fmt.Errorf("cannot combine a fixture case with %s", t.Mode)
 		}
 		if t.Namespace == "" {
 			t.Namespace = "default"

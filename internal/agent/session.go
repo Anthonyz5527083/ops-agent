@@ -1,8 +1,8 @@
 package agent
 
 import (
+	"crypto/rand"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
@@ -77,7 +77,7 @@ func (s *Store) Load(id string) (*Session, error) {
 func NewSession(id, input, caseID string) *Session {
 	now := time.Now()
 	if id == "" {
-		id = fmt.Sprintf("sess-%d", now.UnixNano())
+		id = "sess-" + rand.Text()
 	}
 	return &Session{
 		ID:         id,

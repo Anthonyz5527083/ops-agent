@@ -1,6 +1,6 @@
 BIN := bin
 
-.PHONY: all build demo test eval evidence replay compare serve web vet fmt tidy clean
+.PHONY: all build demo test race eval evidence replay replay-client-go compare serve web vet fmt tidy clean
 
 all: build
 
@@ -23,6 +23,9 @@ demo: build
 test:
 	go test -count=1 ./...
 
+race:
+	go test -race -count=1 ./...
+
 ## eval: 跑 testdata/eval/cases.json
 eval: build
 	./$(BIN)/ops-agent eval
@@ -40,6 +43,9 @@ evidence: build
 
 replay: build
 	./$(BIN)/ops-agent eval -planner rules -fixtures testdata/k3s -cases testdata/eval/k3s.json -data data/k3s-rules
+
+replay-client-go: build
+	./$(BIN)/ops-agent eval -planner rules -fixtures testdata/clientgo -cases testdata/eval/clientgo.json -data data/clientgo-rules
 
 ## compare: 校验冻结留出集并跑离线规则
 compare: build

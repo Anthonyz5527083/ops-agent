@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,15 +46,15 @@ func (f *Fixture) readFile(caseID, name string) (string, error) {
 	return string(b), nil
 }
 
-func (f *Fixture) PodStatus(q Query) (string, error) {
+func (f *Fixture) PodStatus(_ context.Context, q Query) (string, error) {
 	return f.readFile(q.Case, "pod_status.txt")
 }
 
-func (f *Fixture) Events(q Query) (string, error) {
+func (f *Fixture) Events(_ context.Context, q Query) (string, error) {
 	return f.readFile(q.Case, "events.txt")
 }
 
-func (f *Fixture) Log(q Query) (string, error) {
+func (f *Fixture) Log(_ context.Context, q Query) (string, error) {
 	name := "app.log"
 	if q.Path != "" {
 		base := q.Path
@@ -67,7 +68,7 @@ func (f *Fixture) Log(q Query) (string, error) {
 	return f.readFile(q.Case, name)
 }
 
-func (f *Fixture) Metrics(q Query) (string, error) {
+func (f *Fixture) Metrics(_ context.Context, q Query) (string, error) {
 	return f.readFile(q.Case, "metrics.txt")
 }
 

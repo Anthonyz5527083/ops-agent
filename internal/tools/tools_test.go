@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -23,7 +24,7 @@ func fixtureRoot(t *testing.T) fixtures.Root {
 func TestReadOnlyRefuseWrite(t *testing.T) {
 	fix := fixtureRoot(t)
 	reg := NewRegistry(ReadLog{Fix: fix})
-	_, err := reg.Call("read_log", map[string]string{
+	_, err := reg.Call(t.Context(), "read_log", map[string]string{
 		"case":   "crashloop",
 		"delete": "pod/foo",
 	})
@@ -35,14 +36,14 @@ func TestReadOnlyRefuseWrite(t *testing.T) {
 func TestReadLogCrashloop(t *testing.T) {
 	fix := fixtureRoot(t)
 	reg := NewRegistry(ReadLog{Fix: fix}, GrepError{Fix: fix})
-	out, err := reg.Call("read_log", map[string]string{"case": "crashloop"})
+	out, err := reg.Call(t.Context(), "read_log", map[string]string{"case": "crashloop"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out == "" {
 		t.Fatal("empty log")
 	}
-	g, err := reg.Call("grep_error", map[string]string{"case": "crashloop"})
+	g, err := reg.Call(t.Context(), "grep_error", map[string]string{"case": "crashloop"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +54,7 @@ func TestReadLogCrashloop(t *testing.T) {
 
 func TestRegistryFromKubectlFake(t *testing.T) {
 	k := source.NewKubectl()
-	k.Exec = func(name string, args ...string) (string, error) {
+	k.Exec = func(_ context.Context, name string, args ...string) (string, error) {
 		joined := strings.Join(args, " ")
 		if strings.Contains(joined, "apply") || strings.Contains(joined, "delete") {
 			t.Fatalf("write leaked: %s", joined)
@@ -67,7 +68,7 @@ func TestRegistryFromKubectlFake(t *testing.T) {
 		return "ok", nil
 	}
 	reg := RegistryFrom(k)
-	out, err := reg.Call("get_pod_status", map[string]string{"pod": "payment-api", "namespace": "default"})
+	out, err := reg.Call(t.Context(), "get_pod_status", map[string]string{"pod": "payment-api", "namespace": "default"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +87,7 @@ func TestGrepErrorMatchesFixtureKeywords(t *testing.T) {
 		"authfail":  {"401"},
 	}
 	for caseID, wants := range cases {
-		out, err := reg.Call("grep_error", map[string]string{"case": caseID})
+		out, err := reg.Call(t.Context(), "grep_error", map[string]string{"case": caseID})
 		if err != nil {
 			t.Fatalf("%s: %v", caseID, err)
 		}
@@ -100,7 +101,7 @@ func TestGrepErrorMatchesFixtureKeywords(t *testing.T) {
 
 func TestGrepErrorTextExitCode(t *testing.T) {
 	reg := RegistryFromFixtures(fixtureRoot(t))
-	out, err := reg.Call("grep_error", map[string]string{"text": "container exit code 137 and secret " + `"db-pass"` + " not found"})
+	out, err := reg.Call(t.Context(), "grep_error", map[string]string{"text": "container exit code 137 and secret " + `"db-pass"` + " not found"})
 	if err != nil {
 		t.Fatal(err)
 	}

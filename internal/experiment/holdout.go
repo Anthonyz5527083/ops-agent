@@ -3,6 +3,7 @@ package experiment
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -31,9 +32,9 @@ type incident struct {
 // Neither the identifier nor grading fields enter the registry.
 type snapshotTool struct{ name, output string }
 
-func (s snapshotTool) Name() string                          { return s.name }
-func (s snapshotTool) Description() string                   { return s.name }
-func (s snapshotTool) Run(map[string]string) (string, error) { return s.output, nil }
+func (s snapshotTool) Name() string                                           { return s.name }
+func (s snapshotTool) Description() string                                    { return s.name }
+func (s snapshotTool) Run(context.Context, map[string]string) (string, error) { return s.output, nil }
 func (c incident) sources() []tools.Tool {
 	return []tools.Tool{
 		snapshotTool{"get_pod_status", c.Status},
@@ -63,7 +64,7 @@ func load(path string) ([]incident, error) {
 		seen[c.ID] = true
 		reg := tools.NewRegistry(c.sources()...)
 		for _, check := range c.Support {
-			out, err := reg.Call(check.Tool, nil)
+			out, err := reg.Call(context.Background(), check.Tool, nil)
 			if err != nil || check.Contains == "" || !strings.Contains(out, check.Contains) {
 				return nil, fmt.Errorf("%s: invalid citation target", c.ID)
 			}

@@ -60,8 +60,8 @@ func buildSystemPrompt(in PlanInput) string {
 	if in.FreePlan {
 		b.WriteString("Free planning: choose the next tool from observations. Do not follow a fixed per-scenario sequence.\n")
 		b.WriteString("Write the final cause from evidence you actually saw.\n")
-		if in.SourceMode == "kubectl" {
-			b.WriteString("Source=kubectl: pass namespace= and pod= (or name=). Optional container= for logs.\n")
+		if in.SourceMode == "kubectl" || in.SourceMode == "client-go" {
+			b.WriteString("Source=" + in.SourceMode + ": pass namespace= and pod= (or name=). Optional container= for logs.\n")
 		} else {
 			b.WriteString("Source=fixture: pass case= when reading a demo folder.\n")
 			if len(in.AvailableCases) > 0 {

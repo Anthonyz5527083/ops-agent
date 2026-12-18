@@ -54,7 +54,7 @@ func TestMountWarningNeedsCurrentWaitingState(t *testing.T) {
 		reason string
 		want   Diagnosis
 	}{
-		{"ContainerCreating", ConfigMissing}, {"Error", Unknown}, {"OOMKilled", OOMKilled},
+		{"ContainerCreating", ConfigMissing}, {"PodInitializing", ConfigMissing}, {"Error", Unknown}, {"OOMKilled", OOMKilled},
 	} {
 		step, err := diagnose([]Observation{
 			{Tool: "get_events", Output: `Warning FailedMount MountVolume.SetUp failed: configmap "example" not found`},

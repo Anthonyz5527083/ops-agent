@@ -165,7 +165,7 @@ func trial(ctx context.Context, c incident, arm agent.Arm, round, budget int, mo
 	}
 	if arm == agent.Fixed {
 		for _, tool := range c.sources() {
-			out, err := reg.Call(tool.Name(), nil)
+			out, err := reg.Call(ctx, tool.Name(), nil)
 			if err != nil {
 				return row, err
 			}

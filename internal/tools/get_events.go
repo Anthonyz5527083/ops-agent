@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
 	"github.com/Anthonyz5527083/ops-agent/internal/source"
 )
@@ -15,6 +16,6 @@ func (t GetEvents) Description() string {
 	return "Warning/Normal events (fixture case= or live namespace=/pod=); read-only"
 }
 
-func (t GetEvents) Run(args map[string]string) (string, error) {
-	return resolveSrc(t.Src, t.Fix).Events(source.QueryFromArgs(args))
+func (t GetEvents) Run(ctx context.Context, args map[string]string) (string, error) {
+	return resolveSrc(t.Src, t.Fix).Events(ctx, source.QueryFromArgs(args))
 }

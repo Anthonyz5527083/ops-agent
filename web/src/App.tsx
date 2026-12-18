@@ -92,8 +92,8 @@ export default function App() {
       )}
       {mode === 'live' && (
         <div className="banner banner-live" role="status">
-          {meta.source === 'kubectl'
-            ? <>通过 kubectl 只读排查 <code>{meta.namespace}/{meta.pod}</code>。评测仍使用本地样例。</>
+          {meta.source === 'kubectl' || meta.source === 'client-go'
+            ? <>通过 {meta.source} 只读排查 <code>{meta.namespace}/{meta.pod}</code>。评测仍使用本地样例。</>
             : '已连接后端，工具读取本地场景文件。'}
         </div>
       )}
@@ -124,7 +124,7 @@ export default function App() {
 }
 
 function Diagnose({ mode, meta }: { mode: Mode; meta: Meta }) {
-  const livePod = meta.source === 'kubectl'
+  const livePod = meta.source === 'kubectl' || meta.source === 'client-go'
   const [record, setRecord] = useState(false)
   const [caseID, setCaseID] = useState<string>(meta.cases[0]?.id ?? '')
   const [input, setInput] = useState<string>('')

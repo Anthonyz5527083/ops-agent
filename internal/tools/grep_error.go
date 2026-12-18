@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -39,20 +41,19 @@ func (t GrepError) Description() string {
 	return "extract known error keywords from text= or from status/events/logs for case=/pod=; read-only"
 }
 
-func (t GrepError) Run(args map[string]string) (string, error) {
+func (t GrepError) Run(ctx context.Context, args map[string]string) (string, error) {
 	text := args["text"]
 	if text == "" {
 		src := resolveSrc(t.Src, t.Fix)
 		q := source.QueryFromArgs(args)
 		var parts []string
-		if s, err := src.Log(q); err == nil {
-			parts = append(parts, s)
-		}
-		if s, err := src.Events(q); err == nil {
-			parts = append(parts, s)
-		}
-		if s, err := src.PodStatus(q); err == nil {
-			parts = append(parts, s)
+		for _, read := range []func(context.Context, source.Query) (string, error){src.Log, src.Events, src.PodStatus} {
+			s, err := read(ctx, q)
+			if err == nil {
+				parts = append(parts, s)
+			} else if _, fatal := errors.AsType[*source.ReadError](err); fatal || ctx.Err() != nil {
+				return "", err
+			}
 		}
 		if len(parts) == 0 {
 			if q.Case == "" && q.Pod == "" {

@@ -2,6 +2,7 @@ package source
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -9,7 +10,7 @@ import (
 )
 
 // ExecFunc runs an external command and returns combined-ish stdout.
-type ExecFunc func(name string, args ...string) (string, error)
+type ExecFunc func(ctx context.Context, name string, args ...string) (string, error)
 
 // Kubectl reads live cluster state with read-only kubectl verbs.
 type Kubectl struct {
@@ -26,8 +27,8 @@ func NewKubectl() *Kubectl {
 	}
 }
 
-func defaultExec(name string, args ...string) (string, error) {
-	cmd := exec.Command(name, args...)
+func defaultExec(ctx context.Context, name string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -70,14 +71,14 @@ var dnsLabel = regexp.MustCompile("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$")
 // ValidateTarget excludes flags, wildcards and field-selector expressions.
 func ValidateTarget(namespace, pod string) error {
 	if len(namespace) > 63 || !dnsLabel.MatchString(namespace) {
-		return fmt.Errorf("kubectl source: invalid namespace")
+		return fmt.Errorf("cluster source: invalid namespace")
 	}
 	if pod == "" || len(pod) > 253 {
-		return fmt.Errorf("kubectl source: specify a valid -pod")
+		return fmt.Errorf("cluster source: specify a valid -pod")
 	}
 	for _, part := range strings.Split(pod, ".") {
 		if len(part) > 63 || !dnsLabel.MatchString(part) {
-			return fmt.Errorf("kubectl source: invalid pod name")
+			return fmt.Errorf("cluster source: invalid pod name")
 		}
 	}
 	return nil
@@ -93,37 +94,37 @@ func (k *Kubectl) needPod(q Query) (string, error) {
 	return q.Pod, nil
 }
 
-func (k *Kubectl) PodStatus(q Query) (string, error) {
+func (k *Kubectl) PodStatus(ctx context.Context, q Query) (string, error) {
 	pod, err := k.needPod(q)
 	if err != nil {
 		return "", err
 	}
 	ns := k.ns(q)
-	getOut, err := k.exec()("kubectl", "-n", ns, "get", "pod", pod, "-o", "wide")
+	getOut, err := k.exec()(ctx, "kubectl", "-n", ns, "get", "pod", pod, "-o", "wide")
 	if err != nil {
 		return "", fmt.Errorf("get pod: %w", err)
 	}
-	descOut, err := k.exec()("kubectl", "-n", ns, "describe", "pod", pod)
+	descOut, err := k.exec()(ctx, "kubectl", "-n", ns, "describe", "pod", pod)
 	if err != nil {
 		return getOut + "\n\n(describe failed: " + err.Error() + ")", nil
 	}
 	return strings.TrimSpace(getOut) + "\n\n" + strings.TrimSpace(descOut), nil
 }
 
-func (k *Kubectl) Events(q Query) (string, error) {
+func (k *Kubectl) Events(ctx context.Context, q Query) (string, error) {
 	ns := k.ns(q)
 	args := []string{"-n", ns, "get", "events", "--sort-by=.lastTimestamp"}
 	if q.Pod != "" {
 		args = append(args, "--field-selector", "involvedObject.name="+q.Pod)
 	}
-	out, err := k.exec()("kubectl", args...)
+	out, err := k.exec()(ctx, "kubectl", args...)
 	if err != nil {
 		return "", fmt.Errorf("get events: %w", err)
 	}
 	return out, nil
 }
 
-func (k *Kubectl) Log(q Query) (string, error) {
+func (k *Kubectl) Log(ctx context.Context, q Query) (string, error) {
 	pod, err := k.needPod(q)
 	if err != nil {
 		return "", err
@@ -133,7 +134,7 @@ func (k *Kubectl) Log(q Query) (string, error) {
 	if q.Container != "" {
 		args = append(args, "-c", q.Container)
 	}
-	out, err := k.exec()("kubectl", args...)
+	out, err := k.exec()(ctx, "kubectl", args...)
 	if err != nil {
 		return "", fmt.Errorf("logs: %w", err)
 	}
@@ -143,12 +144,12 @@ func (k *Kubectl) Log(q Query) (string, error) {
 	return out, nil
 }
 
-func (k *Kubectl) Metrics(q Query) (string, error) {
+func (k *Kubectl) Metrics(ctx context.Context, q Query) (string, error) {
 	ns := k.ns(q)
 	var parts []string
 	haveMetrics := false
 	if q.Pod != "" {
-		out, err := k.exec()("kubectl", "-n", ns, "top", "pod", q.Pod, "--containers")
+		out, err := k.exec()(ctx, "kubectl", "-n", ns, "top", "pod", q.Pod, "--containers")
 		if err != nil {
 			parts = append(parts, "pod metrics: "+err.Error())
 		} else {
@@ -156,7 +157,7 @@ func (k *Kubectl) Metrics(q Query) (string, error) {
 			parts = append(parts, strings.TrimSpace(out))
 		}
 	}
-	nodes, err := k.exec()("kubectl", "top", "nodes")
+	nodes, err := k.exec()(ctx, "kubectl", "top", "nodes")
 	if err != nil {
 		parts = append(parts, "node metrics: "+err.Error())
 	} else {

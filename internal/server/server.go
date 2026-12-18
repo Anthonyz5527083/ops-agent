@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io/fs"
 	"net/http"
 	"os"
@@ -30,10 +31,13 @@ type Server struct {
 	PlannerName string
 	// WebDir is the built frontend (web/dist). Empty disables static serving.
 	WebDir string
-	// SourceMode is "fixture" or "kubectl".
+	// All live requests are bound to this operator-selected target.
 	SourceMode     string
 	Namespace, Pod string
 	Kubectl        *source.Kubectl
+	ClientGo       *source.ClientGo
+	MaxInflight    int
+	RunTimeout     time.Duration
 	// LearnedDir is where -record style saves go for API runs with record=true.
 	LearnedDir string
 }
@@ -56,7 +60,21 @@ var fixtureFiles = []string{"pod_status.txt", "events.txt", "app.log", "metrics.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/meta", s.handleMeta)
-	mux.HandleFunc("POST /api/run", s.handleRun)
+	limit := s.MaxInflight
+	if limit <= 0 {
+		limit = 4
+	}
+	slots := make(chan struct{}, limit)
+	mux.HandleFunc("POST /api/run", func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case slots <- struct{}{}:
+			defer func() { <-slots }()
+			s.handleRun(w, r)
+		default:
+			w.Header().Set("Retry-After", "1")
+			writeErr(w, http.StatusTooManyRequests, "too many concurrent investigations")
+		}
+	})
 	mux.HandleFunc("GET /api/sessions", s.handleSessions)
 	mux.HandleFunc("GET /api/sessions/{id}", s.handleSession)
 	mux.HandleFunc("GET /api/eval", s.handleEval)
@@ -69,17 +87,11 @@ func (s *Server) Handler() http.Handler {
 
 func (s *Server) handleMeta(w http.ResponseWriter, r *http.Request) {
 	var list []toolInfo
-	for _, t := range []tools.Tool{
-		tools.GetPodStatus{Fix: s.Fix},
-		tools.GetEvents{Fix: s.Fix},
-		tools.ReadLog{Fix: s.Fix},
-		tools.GrepError{Fix: s.Fix},
-		tools.GetMetrics{Fix: s.Fix},
-	} {
+	for _, t := range tools.Available(source.Mode(s.SourceMode), nil) {
 		list = append(list, toolInfo{Name: t.Name(), Description: t.Description()})
 	}
 	var ids []string
-	if s.SourceMode != "kubectl" {
+	if !source.Mode(s.SourceMode).Live() {
 		var err error
 		ids, err = s.Fix.ListCases()
 		if err != nil {
@@ -148,7 +160,7 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 	if maxSteps > 32 {
 		maxSteps = 32
 	}
-	target := agent.Target{Fix: s.Fix, Mode: source.Mode(s.SourceMode), Namespace: s.Namespace, Pod: s.Pod, Kubectl: s.Kubectl}
+	target := agent.Target{Fix: s.Fix, Mode: source.Mode(s.SourceMode), Namespace: s.Namespace, Pod: s.Pod, Kubectl: s.Kubectl, ClientGo: s.ClientGo}
 	loop := &agent.Loop{Planner: s.Planner, Store: agent.NewStore(s.DataDir), MaxSteps: maxSteps}
 	if req.Record {
 		if s.LearnedDir == "" {
@@ -162,11 +174,23 @@ func (s *Server) handleRun(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+	timeout := s.RunTimeout
+	if timeout <= 0 {
+		timeout = 3 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), timeout)
 	defer cancel()
 	res, err := loop.Run(ctx, sess)
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		status := http.StatusInternalServerError
+		if read, ok := errors.AsType[*source.ReadError](err); ok {
+			status = read.Status
+		} else if errors.Is(err, context.DeadlineExceeded) {
+			status = http.StatusGatewayTimeout
+		} else if errors.Is(err, context.Canceled) {
+			status = http.StatusRequestTimeout
+		}
+		writeErr(w, status, err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, runResponse(sess.CaseID, sess, res))

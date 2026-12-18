@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -13,7 +14,7 @@ import (
 type Tool interface {
 	Name() string
 	Description() string
-	Run(args map[string]string) (string, error)
+	Run(ctx context.Context, args map[string]string) (string, error)
 }
 
 // Registry holds named tools.
@@ -29,15 +30,22 @@ func NewRegistry(list ...Tool) *Registry {
 	return r
 }
 
-// RegistryFrom builds the five read-only tools against a source.Reader.
-func RegistryFrom(src source.Reader) *Registry {
-	return NewRegistry(
+// Available is shared by the API metadata and the tool registry.
+func Available(mode source.Mode, src source.Reader) []Tool {
+	list := []Tool{
 		GetPodStatus{Src: src},
 		GetEvents{Src: src},
 		ReadLog{Src: src},
 		GrepError{Src: src},
-		GetMetrics{Src: src},
-	)
+	}
+	if mode != source.ModeClientGo {
+		list = append(list, GetMetrics{Src: src})
+	}
+	return list
+}
+
+func RegistryFrom(src source.Reader) *Registry {
+	return NewRegistry(Available(src.Mode(), src)...)
 }
 
 // RegistryFromFixtures keeps the old fixture-root wiring used by eval/demo.
@@ -84,7 +92,7 @@ func RefuseWriteArgs(tool string, args map[string]string) error {
 }
 
 // Call looks up a tool, checks read-only, and runs it.
-func (r *Registry) Call(name string, args map[string]string) (string, error) {
+func (r *Registry) Call(ctx context.Context, name string, args map[string]string) (string, error) {
 	t, ok := r.byName[name]
 	if !ok {
 		return "", fmt.Errorf("unknown tool %q", name)
@@ -92,7 +100,10 @@ func (r *Registry) Call(name string, args map[string]string) (string, error) {
 	if err := RefuseWriteArgs(name, args); err != nil {
 		return "", err
 	}
-	return t.Run(args)
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	return t.Run(ctx, args)
 }
 
 func resolveSrc(src source.Reader, fix fixtures.Root) source.Reader {

@@ -14,7 +14,7 @@ go run ./cmd/ops-agent eval -planner rules
 
 ## 开发阶段与计划
 
-**阶段 4 已完成。** 同一批合成故障上，把状态、事件和日志一次交给 DeepSeek 的效果最好。自主取证的多数失败发生在模型返回答案后的格式和引用校验环节。
+**阶段 5 已完成。** 新增原生 Kubernetes 数据源。实测同名 Pod 重建后，集群仍保留旧挂载告警，新实例的取证结果已排除该告警。[查看复现与权限说明](docs/CLIENT_GO.md)。
 
 | 阶段 | 状态 | 交付与验收 |
 |---|---|---|
@@ -22,8 +22,8 @@ go run ./cmd/ops-agent eval -planner rules
 | 2 · 模型规划与证据校验 | 已完成 | 支持 DeepSeek 函数调用、批量工具校验、结构化诊断和证据引用。`make evidence` 覆盖 5 类故障及 2 条反例。 |
 | 3 · 集群取证与回放 | 已完成 | kubectl、HTTP、React 页面共用排障逻辑。隔离 K3s 上实测 6 个 Pod，逐例比对录制前后的诊断码和引用。用 `make replay` 复跑仓库中的 6 组快照。 |
 | 4 · 模型与 Agent 对照实验 | 已完成 | 冻结 14 个合成样例，完成两轮 DeepSeek 实测，提供[逐例结果与失败分析](docs/EXPERIMENT.md)和离线复核。 |
-| 5 · Go 服务可靠性 | 下一阶段 | 增加 client-go 只读数据源和最小权限示例，按 Pod UID 关联事件。用并发测试验证超时取消、限流、会话隔离和权限不足时的错误处理。 |
-| 6 · 多源排障 | 计划中 | 接入 Prometheus 和 Loki，按故障时间窗关联指标与日志。用缺失、过期、冲突的观测验证降级与拒答，保存可回放的失败样例。 |
+| 5 · Go 服务可靠性 | 已完成 | client-go 按 Pod UID 取证，提供[只读 RBAC](deploy/rbac.yaml)。隔离 K3s 验证挂载失败、重建和拒绝访问。并发测试覆盖取消、限流和会话隔离。用 `make replay-client-go` 回放。 |
+| 6 · 多源排障 | 下一阶段 | 接入 Prometheus 和 Loki，按故障时间窗关联指标与日志。用缺失、过期、冲突的观测验证降级与拒答，保存可回放的失败样例。 |
 
 ### Agent 给诊断带来了什么？
 
@@ -53,14 +53,14 @@ go run ./cmd/ops-agent compare -live -repeat 2 -budget 6144
 ```
 输入报错
   → planner 选下一步（tool_call 或 answer）
-  → 只读工具从本地文件或 kubectl 取证
+  → 只读工具从本地文件、client-go 或 kubectl 取证
   → 结果写进 session（假设、已调工具、失败次数）
   → 给出答案，或跑到 max steps（默认 8）
 ```
 
 | 模式 | 行为 |
 |---|---|
-| `rules` | 每次按顺序读 Pod 状态、事件、日志。只匹配对应来源的信号。没有匹配或出现多类信号时返回 `unknown`，所有来源都不可用时返回错误。 |
+| `rules` | 读取 Pod 状态、事件、日志。client-go 模式支持并发取证，结果按固定顺序写入会话。只匹配对应来源的信号。没有匹配或出现多类信号时返回 `unknown`，所有来源都不可用时返回错误。 |
 | `deepseek` | 直接使用 DeepSeek。显式选择时禁用回退。 |
 | `openai` | 保留通用 Chat Completions 兼容配置。显式选择时禁用回退。 |
 | `auto` | `run` 和 `serve` 的默认策略。集群模式固定用离线规则。本地文件模式下，设置 `OPS_AGENT_LLM=deepseek` 时使用 DeepSeek，否则沿用 `OPENAI_API_KEY` 或 `OPS_AGENT_LLM=openai`。无配置时用规则。模型失败时当步回退到规则，并标明回退步骤。 |
@@ -68,21 +68,21 @@ go run ./cmd/ops-agent compare -live -repeat 2 -budget 6144
 | `legacy` | 兼容原有 OpenAI JSON 自由规划协议，允许模型选择样例。不做结构化引用校验，仅供交互。 |
 | `stub` | 按场景名选择预设工具和答案，保留作流程回归和重试演示。是 `eval` 的默认模式。 |
 
-本地文件模式下，`-case` 选择样例目录。`-input` 单独使用时仅按关键词选择模拟场景，无法匹配会要求明确指定场景。只有选择集群来源时才调用 kubectl。程序不会执行修复命令。工具拒绝带有 `delete`、`apply`、`kubectl exec` 等写操作的参数。
+本地文件模式下，`-case` 选择样例目录。`-input` 单独使用时仅按关键词选择模拟场景，无法匹配会要求明确指定场景。`client-go` 通过 API 直接读取，`kubectl` 模式调用外部命令。程序不会执行修复命令。工具拒绝带有 `delete`、`apply`、`kubectl exec` 等写操作的参数。
 
 ## 工具
 
 | 工具 | 干什么 | 数据从哪来 |
 |---|---|---|
-| `get_pod_status` | Pod 状态摘要 | `pod_status.txt` 或 `kubectl get/describe pod` |
-| `get_events` | Pod 相关事件 | `events.txt` 或按对象名筛选 `kubectl get events` |
-| `read_log` | 读日志片段 | `app.log` 或 `kubectl logs` |
+| `get_pod_status` | Pod 状态摘要 | `pod_status.txt`、Pod API 或 `kubectl get/describe pod` |
+| `get_events` | Pod 相关事件 | `events.txt`、client-go 按 UID 查询或 kubectl 按名称筛选 |
+| `read_log` | 读日志片段 | `app.log`、`pods/log` 或 `kubectl logs` |
 | `grep_error` | 抽 CrashLoopBackOff / OOMKilled 一类关键词 | 日志 / events / status |
 | `get_metrics` | CPU / 内存片段 | `metrics.txt` 或 `kubectl top` |
 
 ## 跑起来
 
-Go 1.22+（本机测的是 1.27）。
+Go 1.26+（client-go v0.37.4 要求，本机用 1.27.5 验证）。
 
 ```bash
 git clone https://github.com/Anthonyz5527083/ops-agent.git
@@ -115,9 +115,22 @@ curl -X POST http://127.0.0.1:8080/api/run -H 'Content-Type: application/json' -
 
 服务默认只监听本机，没有鉴权。会话接口会返回原始工具输出，请勿直接暴露到公网。
 
-### 只读排查集群并回放
+### client-go 原生取证
 
-默认数据源为 `fixture`。可用 `OPS_AGENT_SOURCE` 或 `-source` 选择来源。`auto` 会根据 PATH 中是否有 kubectl 选择集群或文件。集群模式使用 kubectl 当前上下文，需指定目标 Pod。先确认上下文和权限，将示例名称替换为自己的测试资源。
+使用受信任、已获授权的 kubeconfig。示例目标与[只读 RBAC 清单](deploy/rbac.yaml)一致。清单只授权示例账号，运行进程需要单独使用对应凭据。事件列表权限覆盖命名空间。`auto` 规划器在两种集群来源下都使用本地规则。
+
+```bash
+go run ./cmd/ops-agent run -source client-go -namespace ops-lab -pod sample -timeout 20s -record
+go run ./cmd/ops-agent serve -source client-go -namespace ops-lab -pod sample -max-inflight 4
+make replay-client-go  # 离线回放两份实测快照
+make race              # 需要 C 编译器
+```
+
+服务默认最多并发 4 次排障，满载返回 `429`。`-timeout` 默认 3 分钟。容器尚未启动时允许缺少日志，权限不足时停止并报告失败的操作。详见[并发设计、限制与实测](docs/CLIENT_GO.md)。
+
+### kubectl 取证与回放
+
+默认数据源为 `fixture`。可用 `OPS_AGENT_SOURCE` 或 `-source` 选择来源。`auto` 根据 PATH 中是否有 kubectl 在 kubectl 和文件之间选择。kubectl 模式使用当前上下文，需指定目标 Pod。先确认上下文和权限，将示例名称替换为自己的测试资源。
 
 ```bash
 kubectl config current-context
@@ -128,7 +141,7 @@ go run ./cmd/ops-agent serve -source kubectl -namespace ops-lab -pod unit-4 -pla
 
 命令行用 `-record`，网页勾选「另存回放样例」，HTTP 请求用 `"record":true`。把上面回放命令的 `录制目录名` 换成输出路径的最后一段。默认在 `data/learned/` 下创建独立目录，保存已成功读取的状态、事件、日志、指标及 `meta.json`。`-learned` 可以指定其他目录。录制文件需主动选取，程序不会自动训练或检索它们。
 
-集群模式下，服务启动参数固定命名空间和 Pod。规则只读状态、事件和日志，其他规划器还可请求 Pod 与节点指标。即使没有录制，会话也会保存输入和工具输出。日志、环境变量和事件可能包含敏感信息，使用最小权限的测试环境，检查脱敏后再选择外部模型。更多细节见[设计说明](docs/DESIGN.md)。
+集群模式下，服务启动参数固定命名空间和 Pod。规则只读状态、事件和日志。kubectl 模式下其他规划器还可请求 Pod 与节点指标。即使没有录制，会话也会保存输入和工具输出。日志、环境变量和事件可能包含敏感信息，使用最小权限的测试环境，检查脱敏后再选择外部模型。更多细节见[设计说明](docs/DESIGN.md)。
 
 ### DeepSeek
 
@@ -143,7 +156,7 @@ go run ./cmd/ops-agent eval -planner deepseek -data data/deepseek
 
 ### 引用如何校验
 
-在 `deepseek` 和 `openai` 两种模式下，模型每轮可以请求多个不同的无参函数。宿主先检查整批的注册名、参数、重复项和剩余步数，再按顺序执行，每个工具占一步。宿主负责选择样例和文件。发给模型的请求省略场景 ID、预期工具、参考答案和工具错误路径。每次观察仅展示前 1200 字节内的完整非空行，保留原始行号。至少一次调用成功后才接受模型的最终诊断。
+在 `deepseek` 和 `openai` 两种模式下，模型每轮可以请求多个不同的无参函数。宿主先检查整批的注册名、参数、重复项和剩余步数，每个工具占一步。client-go 可并发执行同批调用，观察始终按请求顺序编号。宿主负责选择样例和文件。发给模型的请求省略场景 ID、预期工具、参考答案和工具错误路径。每次观察仅展示前 1200 字节内的完整非空行，保留原始行号。至少一次调用成功后才接受模型的最终诊断。
 
 会话 JSON 中的 `model_usage` 记录模型请求的工具数和 API 返回的 Token 用量。只要能解析 API 响应外层，最终诊断校验失败也保留用量。一次响应可产生多条工具观察，因此模型请求数与 `steps_used` 可能不同。网络错误、API 未报告用量等情况会导致统计不完整，实际费用以服务商账单为准。
 
@@ -185,7 +198,7 @@ go run ./cmd/ops-agent eval -planner rules -cases testdata/eval/blind.json
 cmd/ops-agent/          CLI 命令 run / serve / eval / compare
 internal/agent/         循环、会话、规划器与证据校验
 internal/tools/         只读工具
-internal/source/        文件与 kubectl 数据源
+internal/source/        文件、client-go 与 kubectl 数据源
 internal/server/        HTTP API 与静态资源
 web/                    React 前端
 internal/fixtures/      case 解析

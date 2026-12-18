@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -105,7 +106,7 @@ func TestLiveRunRecordsAndReplaysBoundPod(t *testing.T) {
 	srv.LearnedDir = filepath.Join(srv.DataDir, "learned")
 	srv.Fix.Dir = filepath.Join(srv.DataDir, "no-fixtures")
 	var calls int
-	srv.Kubectl = &source.Kubectl{Exec: func(name string, args ...string) (string, error) {
+	srv.Kubectl = &source.Kubectl{Exec: func(_ context.Context, name string, args ...string) (string, error) {
 		calls++
 		cmd := strings.Join(args, " ")
 		if name != "kubectl" || !strings.HasPrefix(cmd, "-n test-ns ") || !strings.Contains(cmd, "unit-4") {

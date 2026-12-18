@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -30,6 +31,7 @@ func TestResolveModeExplicit(t *testing.T) {
 		"fixtures":  ModeFixture,
 		"demo":      ModeFixture,
 		" Fixture ": ModeFixture,
+		"client-go": ModeClientGo,
 		"kubectl":   ModeKubectl,
 		"k8s":       ModeKubectl,
 		"cluster":   ModeKubectl,
@@ -70,15 +72,15 @@ func TestResolveModeAutoWithKubectl(t *testing.T) {
 }
 
 func TestNewReader(t *testing.T) {
-	r, err := NewReader(ModeFixture, fixtureDir(t), nil)
+	r, err := NewReader(ModeFixture, fixtureDir(t), nil, nil)
 	if err != nil || r.Mode() != ModeFixture {
 		t.Fatalf("fixture reader: %v %v", r, err)
 	}
-	r, err = NewReader(ModeKubectl, "", nil)
+	r, err = NewReader(ModeKubectl, "", nil, nil)
 	if err != nil || r.Mode() != ModeKubectl {
 		t.Fatalf("kubectl reader: %v %v", r, err)
 	}
-	if _, err = NewReader(Mode("weird"), "", nil); err == nil {
+	if _, err = NewReader(Mode("weird"), "", nil, nil); err == nil {
 		t.Fatal("unknown mode should fail")
 	}
 }
@@ -98,18 +100,18 @@ func TestQueryFromArgs(t *testing.T) {
 func TestFixtureReadsAndRejectsBadCase(t *testing.T) {
 	f := NewFixture(fixtureDir(t))
 	for _, bad := range []string{"../oom", "oom/..", "a/b", `a\b`} {
-		if _, err := f.Events(Query{Case: bad}); err == nil || !strings.Contains(err.Error(), "bad case") {
+		if _, err := f.Events(t.Context(), Query{Case: bad}); err == nil || !strings.Contains(err.Error(), "bad case") {
 			t.Fatalf("case %q: err=%v want bad case", bad, err)
 		}
 	}
-	log, err := f.Log(Query{Case: "crashloop", Path: "/var/log/app.log"})
+	log, err := f.Log(t.Context(), Query{Case: "crashloop", Path: "/var/log/app.log"})
 	if err != nil || log == "" {
 		t.Fatalf("log by path: %v", err)
 	}
-	if _, err := f.Log(Query{Case: "crashloop", Path: "missing.log"}); err == nil {
+	if _, err := f.Log(t.Context(), Query{Case: "crashloop", Path: "missing.log"}); err == nil {
 		t.Fatal("missing.log should fail so the loop can retry")
 	}
-	m, err := f.Metrics(Query{Case: "no-such-case"})
+	m, err := f.Metrics(t.Context(), Query{Case: "no-such-case"})
 	if err == nil || m != "" {
 		t.Fatalf("missing metrics must not count as successful evidence: %q %v", m, err)
 	}
@@ -130,7 +132,7 @@ type call struct {
 
 func recordingKubectl(calls *[]call, reply func(args string) (string, error)) *Kubectl {
 	k := NewKubectl()
-	k.Exec = func(name string, args ...string) (string, error) {
+	k.Exec = func(_ context.Context, name string, args ...string) (string, error) {
 		joined := strings.Join(args, " ")
 		*calls = append(*calls, call{name, joined})
 		return reply(joined)
@@ -141,7 +143,7 @@ func recordingKubectl(calls *[]call, reply func(args string) (string, error)) *K
 func TestKubectlEventsArgs(t *testing.T) {
 	var calls []call
 	k := recordingKubectl(&calls, func(string) (string, error) { return "events", nil })
-	out, err := k.Events(Query{Namespace: "prod", Pod: "api-0"})
+	out, err := k.Events(t.Context(), Query{Namespace: "prod", Pod: "api-0"})
 	if err != nil || out != "events" {
 		t.Fatalf("out=%q err=%v", out, err)
 	}
@@ -151,7 +153,7 @@ func TestKubectlEventsArgs(t *testing.T) {
 	}
 
 	calls = nil
-	if _, err := k.Events(Query{}); err != nil {
+	if _, err := k.Events(t.Context(), Query{}); err != nil {
 		t.Fatal(err)
 	}
 	if calls[0].args != "-n default get events --sort-by=.lastTimestamp" {
@@ -163,7 +165,7 @@ func TestKubectlLogArgsAndTruncate(t *testing.T) {
 	var calls []call
 	k := recordingKubectl(&calls, func(string) (string, error) { return "0123456789", nil })
 	k.MaxLogBytes = 4
-	out, err := k.Log(Query{Pod: "api-0", Container: "sidecar"})
+	out, err := k.Log(t.Context(), Query{Pod: "api-0", Container: "sidecar"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +181,7 @@ func TestKubectlRejectsBadPod(t *testing.T) {
 	var calls []call
 	k := recordingKubectl(&calls, func(string) (string, error) { return "", nil })
 	for _, pod := range []string{"../x", "a b"} {
-		if _, err := k.PodStatus(Query{Pod: pod}); err == nil {
+		if _, err := k.PodStatus(t.Context(), Query{Pod: pod}); err == nil {
 			t.Fatalf("pod %q should be rejected", pod)
 		}
 	}
@@ -196,7 +198,7 @@ func TestKubectlPodStatusDescribeFailureKeepsGet(t *testing.T) {
 		}
 		return "NAME STATUS\napi-0 Running", nil
 	})
-	out, err := k.PodStatus(Query{Pod: "api-0"})
+	out, err := k.PodStatus(t.Context(), Query{Pod: "api-0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,10 +213,10 @@ func TestKubectlPodStatusDescribeFailureKeepsGet(t *testing.T) {
 func TestKubectlPodStatusGetFailure(t *testing.T) {
 	var calls []call
 	k := recordingKubectl(&calls, func(string) (string, error) { return "", errors.New("not found") })
-	if _, err := k.PodStatus(Query{Pod: "api-0"}); err == nil || !strings.Contains(err.Error(), "get pod") {
+	if _, err := k.PodStatus(t.Context(), Query{Pod: "api-0"}); err == nil || !strings.Contains(err.Error(), "get pod") {
 		t.Fatalf("err=%v", err)
 	}
-	if _, err := k.PodStatus(Query{}); err == nil {
+	if _, err := k.PodStatus(t.Context(), Query{}); err == nil {
 		t.Fatal("missing pod should fail")
 	}
 }
@@ -227,7 +229,7 @@ func TestKubectlMetricsReportsErrors(t *testing.T) {
 		}
 		return "NAME CPU\nnode1 100m", nil
 	})
-	out, err := k.Metrics(Query{Namespace: "prod", Pod: "api-0"})
+	out, err := k.Metrics(t.Context(), Query{Namespace: "prod", Pod: "api-0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,10 +245,10 @@ func TestKubectlOnlyReadVerbs(t *testing.T) {
 	var calls []call
 	k := recordingKubectl(&calls, func(string) (string, error) { return "ok", nil })
 	q := Query{Namespace: "default", Pod: "api-0"}
-	_, _ = k.PodStatus(q)
-	_, _ = k.Events(q)
-	_, _ = k.Log(q)
-	_, _ = k.Metrics(q)
+	_, _ = k.PodStatus(t.Context(), q)
+	_, _ = k.Events(t.Context(), q)
+	_, _ = k.Log(t.Context(), q)
+	_, _ = k.Metrics(t.Context(), q)
 	allowed := map[string]bool{"get": true, "describe": true, "logs": true, "top": true}
 	for _, c := range calls {
 		fields := strings.Fields(c.args)
@@ -270,8 +272,10 @@ func TestKubectlOnlyReadVerbs(t *testing.T) {
 
 func TestKubectlMissingMetricsAreNotEvidence(t *testing.T) {
 	k := NewKubectl()
-	k.Exec = func(string, ...string) (string, error) { return "", errors.New("metrics API unavailable") }
-	if out, err := k.Metrics(Query{Pod: "web-0"}); err == nil || out != "" {
+	k.Exec = func(context.Context, string, ...string) (string, error) {
+		return "", errors.New("metrics API unavailable")
+	}
+	if out, err := k.Metrics(t.Context(), Query{Pod: "web-0"}); err == nil || out != "" {
 		t.Fatal("failure was counted as data")
 	}
 }

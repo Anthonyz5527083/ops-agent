@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Anthonyz5527083/ops-agent/internal/agent"
 	"github.com/Anthonyz5527083/ops-agent/internal/eval"
@@ -44,8 +46,8 @@ func usage() {
 
 Usage:
   ops-agent run  -case crashloop [-planner auto|rules|evidence|stub|deepseek|openai|legacy]
-  ops-agent run  -source kubectl -namespace default -pod NAME [-record]
-  ops-agent serve [-addr 127.0.0.1:8080] [-source fixture|kubectl|auto] [-planner auto]
+  ops-agent run  -source client-go|kubectl -namespace default -pod NAME [-record] [-timeout 3m]
+  ops-agent serve [-addr 127.0.0.1:8080] [-source fixture|client-go|kubectl|auto] [-planner auto] [-max-inflight 4] [-timeout 3m]
   ops-agent run  -input "payment-api CrashLoopBackOff"
   ops-agent compare -verify docs/experiments/v1/report.json
   ops-agent compare [-live] [-repeat 2] [-budget 6144] [-out data/compare]
@@ -60,9 +62,10 @@ Env:
 
 func cmdRun(args []string) int {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	sourceFlag := fs.String("source", envOr("OPS_AGENT_SOURCE", "fixture"), "fixture, kubectl or auto")
-	namespace := fs.String("namespace", "default", "kubectl namespace")
-	pod := fs.String("pod", "", "fixed pod name for kubectl")
+	sourceFlag := fs.String("source", envOr("OPS_AGENT_SOURCE", "fixture"), "fixture, client-go, kubectl or auto")
+	namespace := fs.String("namespace", "default", "pod namespace")
+	pod := fs.String("pod", "", "fixed pod name for live reads")
+	timeout := fs.Duration("timeout", 3*time.Minute, "deadline per investigation")
 	mode := fs.String("planner", "auto", "auto, rules, evidence, stub, deepseek, openai or legacy")
 	record := fs.Bool("record", false, "also save a replayable fixture")
 	learnedDir := fs.String("learned", "data/learned", "recorded fixtures directory")
@@ -74,6 +77,10 @@ func cmdRun(args []string) int {
 	quiet := fs.Bool("quiet", false, "only print final answer")
 	_ = fs.Parse(args)
 
+	if *timeout <= 0 {
+		fmt.Fprintln(os.Stderr, "-timeout must be positive")
+		return 2
+	}
 	target, planner, label, err := configure(*sourceFlag, *namespace, *pod, *fixDir, *mode)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -88,7 +95,11 @@ func cmdRun(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-	res, err := loop.Run(context.Background(), sess)
+	interrupt, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	ctx, cancel := context.WithTimeout(interrupt, *timeout)
+	defer cancel()
+	res, err := loop.Run(ctx, sess)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -200,12 +211,12 @@ func buildPlanner(mode string) (agent.Planner, string, error) {
 func configure(src, ns, pod, dir, mode string) (agent.Target, agent.Planner, string, error) {
 	t := agent.Target{Fix: fixtures.Root{Dir: dir}, Namespace: ns, Pod: pod}
 	switch strings.ToLower(strings.TrimSpace(src)) {
-	case "fixture", "fixtures", "demo", "kubectl", "cluster", "k8s", "auto":
+	case "fixture", "fixtures", "demo", "client-go", "kubectl", "cluster", "k8s", "auto":
 		t.Mode = source.ResolveMode(src)
 	default:
 		return t, nil, "", fmt.Errorf("unknown source %q", src)
 	}
-	if t.Mode == source.ModeKubectl {
+	if t.Mode.Live() {
 		if err := source.ValidateTarget(ns, pod); err != nil {
 			return t, nil, "", err
 		}
@@ -215,8 +226,15 @@ func configure(src, ns, pod, dir, mode string) (agent.Target, agent.Planner, str
 		if mode == "auto" {
 			mode = "rules"
 		}
+		if t.Mode == source.ModeClientGo {
+			client, err := source.LoadClientGo()
+			if err != nil {
+				return t, nil, "", err
+			}
+			t.ClientGo = client
+		}
 	} else if pod != "" {
-		return t, nil, "", fmt.Errorf("-pod requires kubectl")
+		return t, nil, "", fmt.Errorf("-pod requires kubectl or client-go")
 	}
 	planner, label, err := buildPlanner(mode)
 	return t, planner, label, err
@@ -224,21 +242,31 @@ func configure(src, ns, pod, dir, mode string) (agent.Target, agent.Planner, str
 
 func cmdServe(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
+	maxInflight := fs.Int("max-inflight", 4, "maximum concurrent investigations")
 	addr := fs.String("addr", "127.0.0.1:8080", "listen address")
 	dataDir := fs.String("data", "data", "session json directory")
 	fixDir := fs.String("fixtures", "testdata/fixtures", "fixtures root")
 	casesPath := fs.String("cases", "testdata/eval/cases.json", "eval cases json")
 	webDir := fs.String("web", "web/dist", "built frontend directory (served if it exists)")
-	sourceFlag := fs.String("source", envOr("OPS_AGENT_SOURCE", "fixture"), "fixture, kubectl or auto")
-	namespace := fs.String("namespace", "default", "kubectl namespace")
-	pod := fs.String("pod", "", "fixed pod name for kubectl")
+	sourceFlag := fs.String("source", envOr("OPS_AGENT_SOURCE", "fixture"), "fixture, client-go, kubectl or auto")
+	namespace := fs.String("namespace", "default", "pod namespace")
+	pod := fs.String("pod", "", "fixed pod name for live reads")
+	timeout := fs.Duration("timeout", 3*time.Minute, "deadline per investigation")
 	mode := fs.String("planner", "auto", "auto, rules, evidence, stub, deepseek, openai or legacy")
 	learnedDir := fs.String("learned", "data/learned", "learned cases directory")
 	_ = fs.Parse(args)
 
+	if *maxInflight < 1 {
+		fmt.Fprintln(os.Stderr, "-max-inflight must be positive")
+		return 2
+	}
 	web := *webDir
 	if st, err := os.Stat(web); err != nil || !st.IsDir() {
 		web = ""
+	}
+	if *timeout <= 0 {
+		fmt.Fprintln(os.Stderr, "-timeout must be positive")
+		return 2
 	}
 	target, planner, label, err := configure(*sourceFlag, *namespace, *pod, *fixDir, *mode)
 	if err != nil {
@@ -254,6 +282,9 @@ func cmdServe(args []string) int {
 		PlannerName: label,
 		WebDir:      web,
 		SourceMode:  string(target.Mode),
+		ClientGo:    target.ClientGo,
+		MaxInflight: *maxInflight,
+		RunTimeout:  *timeout,
 		Namespace:   target.Namespace,
 		Pod:         target.Pod,
 		LearnedDir:  *learnedDir,
@@ -262,7 +293,8 @@ func cmdServe(args []string) int {
 	if web == "" {
 		fmt.Printf("frontend build %s not found; serving API only\n", *webDir)
 	}
-	if err := http.ListenAndServe(*addr, srv.Handler()); err != nil {
+	httpServer := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	if err := httpServer.ListenAndServe(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}

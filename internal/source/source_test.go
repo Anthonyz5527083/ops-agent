@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -15,14 +16,14 @@ func fixtureDir(t *testing.T) string {
 
 func TestFixtureCrashloop(t *testing.T) {
 	f := NewFixture(fixtureDir(t))
-	out, err := f.PodStatus(Query{Case: "crashloop"})
+	out, err := f.PodStatus(t.Context(), Query{Case: "crashloop"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out, "CrashLoopBackOff") && !strings.Contains(out, "payment-api") {
 		t.Fatalf("unexpected pod status: %q", out[:min(80, len(out))])
 	}
-	ev, err := f.Events(Query{Case: "crashloop"})
+	ev, err := f.Events(t.Context(), Query{Case: "crashloop"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestFixtureCrashloop(t *testing.T) {
 
 func TestFixtureNeedsCase(t *testing.T) {
 	f := NewFixture(fixtureDir(t))
-	_, err := f.PodStatus(Query{})
+	_, err := f.PodStatus(t.Context(), Query{})
 	if err == nil {
 		t.Fatal("expected error without case")
 	}
@@ -50,7 +51,7 @@ func TestResolveMode(t *testing.T) {
 
 func TestKubectlFakePodStatus(t *testing.T) {
 	k := NewKubectl()
-	k.Exec = func(name string, args ...string) (string, error) {
+	k.Exec = func(_ context.Context, name string, args ...string) (string, error) {
 		if name != "kubectl" {
 			t.Fatalf("name=%s", name)
 		}
@@ -66,7 +67,7 @@ func TestKubectlFakePodStatus(t *testing.T) {
 		}
 		return "", nil
 	}
-	out, err := k.PodStatus(Query{Pod: "payment-api", Namespace: "default"})
+	out, err := k.PodStatus(t.Context(), Query{Pod: "payment-api", Namespace: "default"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,11 +78,11 @@ func TestKubectlFakePodStatus(t *testing.T) {
 
 func TestKubectlNeedsPod(t *testing.T) {
 	k := NewKubectl()
-	k.Exec = func(name string, args ...string) (string, error) {
+	k.Exec = func(_ context.Context, name string, args ...string) (string, error) {
 		t.Fatal("should not exec")
 		return "", nil
 	}
-	_, err := k.Log(Query{Namespace: "default"})
+	_, err := k.Log(t.Context(), Query{Namespace: "default"})
 	if err == nil {
 		t.Fatal("expected need pod")
 	}

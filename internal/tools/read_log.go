@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
 	"github.com/Anthonyz5527083/ops-agent/internal/source"
 )
@@ -15,6 +16,6 @@ func (t ReadLog) Description() string {
 	return "Pod/container log snippet (fixture case=/path= or live namespace=/pod=); read-only"
 }
 
-func (t ReadLog) Run(args map[string]string) (string, error) {
-	return resolveSrc(t.Src, t.Fix).Log(source.QueryFromArgs(args))
+func (t ReadLog) Run(ctx context.Context, args map[string]string) (string, error) {
+	return resolveSrc(t.Src, t.Fix).Log(ctx, source.QueryFromArgs(args))
 }

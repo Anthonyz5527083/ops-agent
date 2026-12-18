@@ -11,7 +11,7 @@ type Step struct {
 	Tool string
 	Args map[string]string
 	// Remaining parameterless calls in a validated model response. The loop
-	// executes them in order, charging one step for each observation.
+	// records them in order, charging one step for each observation.
 	FollowingTools []string
 	Usage          *ModelUsage
 	// Answer used when Kind == answer.
@@ -47,7 +47,7 @@ type PlanInput struct {
 	ToolNames   []string
 	// FreePlan: model chooses tools from observations; stub sequence only as fallback for known cases.
 	FreePlan bool
-	// SourceMode is "fixture" or "kubectl".
+	// SourceMode is "fixture", "kubectl" or "client-go".
 	SourceMode string
 	// AvailableCases lists fixture ids when source is fixture.
 	AvailableCases []string

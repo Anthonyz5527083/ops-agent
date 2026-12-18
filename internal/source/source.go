@@ -1,6 +1,7 @@
 package source
 
 import (
+	"context"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -10,9 +11,12 @@ import (
 type Mode string
 
 const (
-	ModeFixture Mode = "fixture"
-	ModeKubectl Mode = "kubectl"
+	ModeFixture  Mode = "fixture"
+	ModeKubectl  Mode = "kubectl"
+	ModeClientGo Mode = "client-go"
 )
+
+func (m Mode) Live() bool { return m == ModeKubectl || m == ModeClientGo }
 
 // Query is the read target for a tool call.
 type Query struct {
@@ -26,10 +30,10 @@ type Query struct {
 // Reader is a read-only evidence source.
 type Reader interface {
 	Mode() Mode
-	PodStatus(q Query) (string, error)
-	Events(q Query) (string, error)
-	Log(q Query) (string, error)
-	Metrics(q Query) (string, error)
+	PodStatus(ctx context.Context, q Query) (string, error)
+	Events(ctx context.Context, q Query) (string, error)
+	Log(ctx context.Context, q Query) (string, error)
+	Metrics(ctx context.Context, q Query) (string, error)
 }
 
 // QueryFromArgs builds a Query from tool args.
@@ -55,10 +59,11 @@ func QueryFromArgs(args map[string]string) Query {
 	}
 }
 
-// ResolveMode picks fixture or kubectl.
-// requested: fixture | kubectl | auto | "" (auto).
+// ResolveMode keeps client-go opt-in. Auto only checks for kubectl.
 func ResolveMode(requested string) Mode {
 	switch strings.ToLower(strings.TrimSpace(requested)) {
+	case "client-go":
+		return ModeClientGo
 	case "kubectl", "k8s", "cluster":
 		return ModeKubectl
 	case "fixture", "fixtures", "demo":
@@ -78,8 +83,13 @@ func KubectlAvailable() bool {
 }
 
 // NewReader builds a Reader for the mode.
-func NewReader(mode Mode, fixDir string, kubectl *Kubectl) (Reader, error) {
+func NewReader(mode Mode, fixDir string, kubectl *Kubectl, client *ClientGo) (Reader, error) {
 	switch mode {
+	case ModeClientGo:
+		if client == nil {
+			return nil, fmt.Errorf("client-go is not configured")
+		}
+		return &podReader{client: client}, nil
 	case ModeKubectl:
 		k := kubectl
 		if k == nil {

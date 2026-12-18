@@ -14,6 +14,18 @@ import (
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
 )
 
+func TestClientGoReplay(t *testing.T) {
+	dir := filepath.Join("..", "..", "testdata")
+	cases, err := LoadCases(filepath.Join(dir, "eval", "clientgo.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep, err := RunWithPlanner(t.Context(), cases, fixtures.Root{Dir: filepath.Join(dir, "clientgo")}, t.TempDir(), agent.RulesPlanner{})
+	if err != nil || rep.Passed != 2 || rep.EvidenceHits != 1 || rep.EvidenceCases != 1 {
+		t.Fatalf("%v\n%s", err, FormatReport(rep))
+	}
+}
+
 func TestK3sReplay(t *testing.T) {
 	dir := filepath.Join("..", "..", "testdata")
 	cases, err := LoadCases(filepath.Join(dir, "eval", "k3s.json"))

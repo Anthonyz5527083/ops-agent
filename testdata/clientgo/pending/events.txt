@@ -1,0 +1,2 @@
+Warning FailedMount MountVolume.SetUp failed for volume "cfg" : configmap "app-config" not found
+Normal Scheduled Successfully assigned ops-lab/sample to ops-lab-node

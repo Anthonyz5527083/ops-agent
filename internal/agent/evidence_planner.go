@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -48,7 +49,7 @@ func (EvidencePlanner) Plan(ctx context.Context, in PlanInput) (Step, error) {
 	// Prefer gathering the common read set once, then answer from evidence.
 	order := []string{"get_pod_status", "get_events", "read_log", "get_metrics", "grep_error"}
 	for _, name := range order {
-		if called[name] {
+		if called[name] || (len(in.ToolNames) > 0 && !slices.Contains(in.ToolNames, name)) {
 			continue
 		}
 		return Step{Kind: "tool_call", Tool: name, Args: locatorArgs(in)}, nil
