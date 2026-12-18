@@ -19,6 +19,31 @@ go run ./cmd/ops-agent run -planner rules -case incident-06
 
 Both examples have exit code 137. Only the first has a recorded termination reason of OOMKilled. The second returns `unknown`. A citation such as `[1:9 get_pod_status]` refers to line 9 of the first observation.
 
+## Development roadmap
+
+**Stage 3 is complete.** Live collection, diagnosis, recording and replay work end to end. The next experiment will measure how much tool selection helps or hurts the same model.
+
+| Stage | Status | Deliverable and acceptance check |
+|---|---|---|
+| 1 · Go investigation loop | Complete | CLI, read-only registry, step limits, retries and session storage. Run 15 scripted checks with `make eval`. |
+| 2 · Grounded model planning | Complete | DeepSeek function calls, batch validation, structured diagnoses and citations. Run `make evidence` for five incident classes and two counterexamples. |
+| 3 · Live collection and replay | Complete | CLI, HTTP and React share the same investigation loop. Live and recorded diagnoses and citations matched for six isolated K3s pods. Run `make replay` on the six bundled snapshots. |
+| 4 · Controlled evaluation | Next | Freeze a new holdout set, compare three configurations of the same model and publish per-case outcomes, failure causes and cost. |
+| 5 · Go service reliability | Planned | Add a read-only client-go source, minimal RBAC and event matching by pod UID. Test cancellation, concurrency limits, session isolation and permission failures under load. |
+| 6 · Multi-source investigation | Planned | Correlate Prometheus metrics with Loki logs over the incident window. Test missing, stale and conflicting observations and record failures for replay. |
+
+### Measuring the effect of the agent
+
+Repeat each holdout incident with the same alert, model version, sampling settings, total token ceiling and diagnosis labels. Disable model fallback and run `rules` separately as an offline baseline.
+
+| Group | Input | Comparison |
+|---|---|---|
+| A · Direct | Alert only | Estimate what symptoms alone reveal. |
+| B · Fixed evidence | Alert plus status, events and logs in one request | Compare with A to measure the contribution of evidence. |
+| C · Agent | Alert plus read-only access to the same snapshot | Compare with B to measure the contribution of tool selection and stopping decisions. |
+
+Track accuracy, false positives, correct abstentions, latency and tokens. Check citation support in B and C. Inspect cases where B succeeds and C fails for skipped tools, truncation, budget exhaustion, rejected answers or reasoning errors. Keep all previously tuned cases in the regression suite and freeze the holdout before scoring.
+
 ## Web and live investigations
 
 Build the frontend with Node.js 24 and run the server from the repository root.
