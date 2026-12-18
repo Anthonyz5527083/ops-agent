@@ -11,7 +11,7 @@
 
 </div>
 
-练手项目。工具失败会重试，会话状态写在 `data/`。demo 和 eval 用 `testdata/fixtures/` 里的数据。设 `OPENAI_API_KEY` 可走 OpenAI-compatible 规划，否则用本地 stub。
+练手项目。工具失败会重试，会话状态写在 `data/`。demo 和 eval 用 `testdata/fixtures/` 里的数据。设 `OPENAI_API_KEY` 可走 OpenAI-compatible 规划（free plan，按证据选型），否则用本地 stub。可接 kubectl 只读源；`-record` 把诊断落到 `data/learned/`。说明见 [docs/DESIGN.md](docs/DESIGN.md)。
 
 工具只读。`delete` / `apply` / `kubectl exec` 这类参数会直接返回错误。
 
@@ -222,6 +222,8 @@ cmd/ops-agent/          CLI：run / eval / serve
 internal/server/        serve 用的 HTTP 接口
 internal/agent/         循环、session、stub / openai planner
 internal/tools/         只读工具
+internal/source/        证据来源：fixture / kubectl
+docs/DESIGN.md          可接入版的设计说明
 internal/fixtures/      case 解析
 internal/eval/          评测
 testdata/fixtures/      五个场景
@@ -237,6 +239,17 @@ web/                    React 前端
 - **看失败重试**：`./bin/ops-agent run -case crashloop`
 - **强制 stub**：清空 `OPENAI_API_KEY` 和 `OPS_AGENT_LLM`
 - **refused write-like arg**：args 里带了 apply / delete / exec
+
+## 待办
+
+这一版先保持现状，下面这些问题还没改。
+
+- 模型返回的 `args` 里如果有数字，例如 `tail: 100`，JSON 解析会失败，这一步会退回 stub。用 DeepSeek 跑 crashloop 时出现过。
+- 模型调用失败后会退回 stub 或 EvidencePlanner，输出仍显示 `planner=openai`。设了 `OPS_AGENT_LLM=openai` 但没有 key 时也一样。
+- 网页 `serve` 的工具仍读 fixture，即使 `source` 是 kubectl。`/api/run` 也不会写入 `data/learned/`。
+- `data/learned/` 只保存诊断，之后的运行不会读回这些记录。
+- 没有模型时，kubectl 路径用 EvidencePlanner，收集顺序仍是状态、事件、日志、指标、关键词。
+- kubectl 只读路径还没有在真实集群上跑过。
 
 ## License
 

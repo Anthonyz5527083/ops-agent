@@ -11,7 +11,7 @@
 
 </div>
 
-A practice project. Failed tools retry, and sessions go under `data/`. Demo and eval use the data in `testdata/fixtures/`. Set `OPENAI_API_KEY` for an OpenAI-compatible planner; otherwise the local stub runs.
+A practice project. Failed tools retry, and sessions go under `data/`. Demo and eval use the data in `testdata/fixtures/`. Set `OPENAI_API_KEY` for an OpenAI-compatible planner (free plan, tools chosen from the evidence); otherwise the local stub runs. A read-only kubectl source is available. `-record` saves a diagnosis under `data/learned/`. See [docs/DESIGN.md](docs/DESIGN.md).
 
 Tools are read-only. Args like `delete`, `apply`, and `kubectl exec` return an error.
 
@@ -151,6 +151,8 @@ cmd/ops-agent/          CLI: run / eval / serve
 internal/server/        HTTP API used by serve
 internal/agent/         loop, session, stub / openai planner
 internal/tools/         read-only tools
+internal/source/        evidence source: fixture / kubectl
+docs/DESIGN.md          design notes for the connectable version
 internal/fixtures/      case parsing
 internal/eval/          eval
 testdata/fixtures/      five scenarios
@@ -166,6 +168,17 @@ web/                    React frontend
 - **See a failed retry**: `./bin/ops-agent run -case crashloop`
 - **Force the stub**: unset `OPENAI_API_KEY` and `OPS_AGENT_LLM`
 - **refused write-like arg**: args contain apply / delete / exec
+
+## Open issues
+
+This version stays as it is. These are still open.
+
+- If a model returns a number in `args`, such as `tail: 100`, JSON parsing fails and that step falls back to the stub. This happened on a DeepSeek crashloop run.
+- After a model call fails, the run falls back to the stub or EvidencePlanner, and the output still says `planner=openai`. The same happens when `OPS_AGENT_LLM=openai` is set without a key.
+- The web `serve` tools still read fixtures, even when `source` is kubectl. `/api/run` also does not write `data/learned/`.
+- `data/learned/` only stores a diagnosis. Later runs do not read those records back.
+- Without a model, the kubectl path uses EvidencePlanner, which still collects status, events, logs, metrics, then keywords, in that order.
+- The read-only kubectl path has not been run against a real cluster.
 
 ## License
 
