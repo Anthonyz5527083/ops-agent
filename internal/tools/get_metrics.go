@@ -1,31 +1,20 @@
 package tools
 
 import (
-	"fmt"
-
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
+	"github.com/Anthonyz5527083/ops-agent/internal/source"
 )
 
 type GetMetrics struct {
+	Src source.Reader
 	Fix fixtures.Root
 }
 
 func (t GetMetrics) Name() string { return "get_metrics" }
 func (t GetMetrics) Description() string {
-	return "simple CPU/memory snippet from fixture (read-only)"
+	return "CPU/memory snippet (fixture case= or live kubectl top); read-only"
 }
 
 func (t GetMetrics) Run(args map[string]string) (string, error) {
-	caseID := args["case"]
-	if caseID == "" {
-		caseID = args["case_id"]
-	}
-	if caseID == "" {
-		return "", fmt.Errorf("get_metrics: need case=")
-	}
-	s, err := t.Fix.ReadFile(caseID, "metrics.txt")
-	if err != nil {
-		return "no metrics fixture for this case", nil
-	}
-	return s, nil
+	return resolveSrc(t.Src, t.Fix).Metrics(source.QueryFromArgs(args))
 }

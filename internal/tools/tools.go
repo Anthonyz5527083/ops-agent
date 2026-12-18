@@ -3,6 +3,9 @@ package tools
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
+	"github.com/Anthonyz5527083/ops-agent/internal/source"
 )
 
 // Tool is a single read-only investigation step.
@@ -23,6 +26,22 @@ func NewRegistry(list ...Tool) *Registry {
 		r.byName[t.Name()] = t
 	}
 	return r
+}
+
+// RegistryFrom builds the five read-only tools against a source.Reader.
+func RegistryFrom(src source.Reader) *Registry {
+	return NewRegistry(
+		GetPodStatus{Src: src},
+		GetEvents{Src: src},
+		ReadLog{Src: src},
+		GrepError{Src: src},
+		GetMetrics{Src: src},
+	)
+}
+
+// RegistryFromFixtures keeps the old fixture-root wiring used by eval/demo.
+func RegistryFromFixtures(fix fixtures.Root) *Registry {
+	return RegistryFrom(source.NewFixture(fix.Dir))
 }
 
 func (r *Registry) Get(name string) (Tool, bool) {
@@ -72,4 +91,11 @@ func (r *Registry) Call(name string, args map[string]string) (string, error) {
 		return "", err
 	}
 	return t.Run(args)
+}
+
+func resolveSrc(src source.Reader, fix fixtures.Root) source.Reader {
+	if src != nil {
+		return src
+	}
+	return source.NewFixture(fix.Dir)
 }

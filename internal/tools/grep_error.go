@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/Anthonyz5527083/ops-agent/internal/fixtures"
+	"github.com/Anthonyz5527083/ops-agent/internal/source"
 )
 
 var knownPatterns = []*regexp.Regexp{
@@ -29,33 +30,35 @@ var knownPatterns = []*regexp.Regexp{
 }
 
 type GrepError struct {
+	Src source.Reader
 	Fix fixtures.Root
 }
 
 func (t GrepError) Name() string { return "grep_error" }
 func (t GrepError) Description() string {
-	return "extract known error keywords from a log/events text or fixture case (read-only)"
+	return "extract known error keywords from text= or from status/events/logs for case=/pod=; read-only"
 }
 
 func (t GrepError) Run(args map[string]string) (string, error) {
 	text := args["text"]
 	if text == "" {
-		caseID := args["case"]
-		if caseID == "" {
-			caseID = args["case_id"]
-		}
-		if caseID == "" {
-			return "", fmt.Errorf("grep_error: need text= or case=")
-		}
-		// concatenate available fixture files
+		src := resolveSrc(t.Src, t.Fix)
+		q := source.QueryFromArgs(args)
 		var parts []string
-		for _, name := range []string{"app.log", "events.txt", "pod_status.txt"} {
-			if s, err := t.Fix.ReadFile(caseID, name); err == nil {
-				parts = append(parts, s)
-			}
+		if s, err := src.Log(q); err == nil {
+			parts = append(parts, s)
+		}
+		if s, err := src.Events(q); err == nil {
+			parts = append(parts, s)
+		}
+		if s, err := src.PodStatus(q); err == nil {
+			parts = append(parts, s)
 		}
 		if len(parts) == 0 {
-			return "", fmt.Errorf("grep_error: no fixture text for case %s", caseID)
+			if q.Case == "" && q.Pod == "" {
+				return "", fmt.Errorf("grep_error: need text= or case= or pod=")
+			}
+			return "", fmt.Errorf("grep_error: no text available for query")
 		}
 		text = strings.Join(parts, "\n")
 	}
