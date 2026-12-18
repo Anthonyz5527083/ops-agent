@@ -23,9 +23,5 @@ func (t GetMetrics) Run(args map[string]string) (string, error) {
 	if caseID == "" {
 		return "", fmt.Errorf("get_metrics: need case=")
 	}
-	s, err := t.Fix.ReadFile(caseID, "metrics.txt")
-	if err != nil {
-		return "no metrics fixture for this case", nil
-	}
-	return s, nil
+	return t.Fix.ReadFile(caseID, "metrics.txt")
 }

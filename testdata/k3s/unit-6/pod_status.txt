@@ -1,0 +1,8 @@
+Pod: unit-6
+Phase: Running
+Reason: Error
+Exit Code: 137
+Ready: False
+Restarts: 0
+PodScheduled: True
+Resources: {"limits": {"cpu": "250m", "memory": "64Mi"}, "requests": {"cpu": "250m", "memory": "64Mi"}}

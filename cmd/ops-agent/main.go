@@ -36,19 +36,21 @@ func usage() {
 	fmt.Fprintf(os.Stderr, `ops-agent — read-only K8s/ops troubleshooting loop (fixture-backed demo)
 
 Usage:
-  ops-agent run  -case crashloop
+  ops-agent run  -case crashloop [-planner auto|rules|stub|deepseek|openai]
   ops-agent run  -input "payment-api CrashLoopBackOff"
-  ops-agent eval [-cases testdata/eval/cases.json]
+  ops-agent eval [-planner stub|rules|deepseek|openai] [-cases file.json]
 
 Env:
-  OPENAI_API_KEY / OPS_AGENT_LLM=openai   optional LLM planner (default: stub, offline)
+  DEEPSEEK_API_KEY / DEEPSEEK_MODEL       -planner deepseek, or OPS_AGENT_LLM=deepseek for run -planner auto
+  OPENAI_API_KEY / OPS_AGENT_LLM=openai   optional LLM for run -planner auto (otherwise offline rules)
   OPS_AGENT_MODEL / OPENAI_BASE_URL       optional
 `)
 }
 
 func cmdRun(args []string) int {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	caseID := fs.String("case", "", "fixture case id (crashloop|imagepull|oom|pending|authfail)")
+	mode := fs.String("planner", "auto", "auto (rules or model with rules fallback), rules, stub, deepseek or openai (strict)")
+	caseID := fs.String("case", "", "fixture folder name under -fixtures")
 	input := fs.String("input", "", "free-text error / log snippet")
 	maxSteps := fs.Int("max-steps", 8, "max plan/tool steps")
 	dataDir := fs.String("data", "data", "session json directory")
@@ -58,13 +60,22 @@ func cmdRun(args []string) int {
 
 	text := *input
 	if text == "" && *caseID != "" {
-		text = defaultInput(*caseID)
+		text = "服务实例未就绪，请结合证据判断原因。"
 	}
 	if text == "" && *caseID == "" {
 		fmt.Fprintln(os.Stderr, "need -case or -input")
 		return 2
 	}
 	resolved := fixtures.ResolveCase(text, *caseID)
+	if !fixtures.ValidName(resolved) {
+		fmt.Fprintln(os.Stderr, "cannot select a fixture, specify a valid -case folder")
+		return 2
+	}
+	planner, label, err := buildPlanner(*mode)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
 	fix := fixtures.Root{Dir: *fixDir}
 	reg := tools.NewRegistry(
 		tools.GetPodStatus{Fix: fix},
@@ -73,7 +84,6 @@ func cmdRun(args []string) int {
 		tools.GrepError{Fix: fix},
 		tools.GetMetrics{Fix: fix},
 	)
-	planner := buildPlanner()
 	store := agent.NewStore(*dataDir)
 	loop := &agent.Loop{Planner: planner, Tools: reg, Store: store, MaxSteps: *maxSteps}
 	sess := agent.NewSession("", text, resolved)
@@ -82,8 +92,11 @@ func cmdRun(args []string) int {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
+	if len(sess.FallbackSteps) > 0 {
+		fmt.Fprintf(os.Stderr, "warning: offline planner fallback at steps %v\n", sess.FallbackSteps)
+	}
 	if !*quiet {
-		fmt.Printf("case=%s session=%s steps=%d\n", resolved, sess.ID, sess.StepsUsed)
+		fmt.Printf("planner=%s case=%s session=%s steps=%d\n", label, resolved, sess.ID, sess.StepsUsed)
 		for _, t := range res.Trace {
 			fmt.Println(t)
 		}
@@ -96,17 +109,34 @@ func cmdRun(args []string) int {
 
 func cmdEval(args []string) int {
 	fs := flag.NewFlagSet("eval", flag.ExitOnError)
-	casesPath := fs.String("cases", "testdata/eval/cases.json", "eval cases json")
+	mode := fs.String("planner", "stub", "stub, rules (offline), deepseek or openai (requires API key, no fallback)")
+	casesPath := fs.String("cases", "", "eval JSON (defaults to cases.json for stub, grounded.json otherwise)")
 	fixDir := fs.String("fixtures", "testdata/fixtures", "fixtures root")
 	dataDir := fs.String("data", "data/eval", "session dir for eval runs")
 	_ = fs.Parse(args)
 
+	if *mode == "auto" {
+		fmt.Fprintln(os.Stderr, "eval requires an explicit planner: stub, rules, deepseek or openai")
+		return 2
+	}
+	planner, label, err := buildPlanner(*mode)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	if *casesPath == "" {
+		*casesPath = "testdata/eval/grounded.json"
+		if *mode == "stub" {
+			*casesPath = "testdata/eval/cases.json"
+		}
+	}
 	cases, err := eval.LoadCases(*casesPath)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	rep, err := eval.Run(context.Background(), cases, fixtures.Root{Dir: *fixDir}, *dataDir)
+	fmt.Printf("planner: %s  cases: %s\n", label, *casesPath)
+	rep, err := eval.RunWithPlanner(context.Background(), cases, fixtures.Root{Dir: *fixDir}, *dataDir, planner)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -120,28 +150,35 @@ func cmdEval(args []string) int {
 	return 0
 }
 
-func buildPlanner() agent.Planner {
-	stub := agent.StubPlanner{}
-	llm := strings.ToLower(os.Getenv("OPS_AGENT_LLM"))
-	if os.Getenv("OPENAI_API_KEY") != "" || llm == "openai" {
-		return agent.NewOpenAIPlanner(stub)
-	}
-	return stub
-}
-
-func defaultInput(caseID string) string {
-	switch caseID {
-	case "crashloop":
-		return "payment-api CrashLoopBackOff, configmap maybe missing"
-	case "imagepull":
-		return "checkout ImagePullBackOff Failed to pull image"
-	case "oom":
-		return "batch-worker OOMKilled exit 137"
-	case "pending":
-		return "ml-train Pending FailedScheduling Insufficient cpu"
-	case "authfail":
-		return "orders-gateway 401 Unauthorized Forbidden secret"
+func buildPlanner(mode string) (agent.Planner, string, error) {
+	switch mode {
+	case "auto":
+		if strings.EqualFold(os.Getenv("OPS_AGENT_LLM"), "deepseek") {
+			p := agent.NewDeepSeekPlanner(agent.RulesPlanner{})
+			return p, "deepseek/" + p.Model + " (rules fallback)", nil
+		}
+		if os.Getenv("OPENAI_API_KEY") != "" || strings.EqualFold(os.Getenv("OPS_AGENT_LLM"), "openai") {
+			p := agent.NewOpenAIPlanner(agent.RulesPlanner{})
+			return p, "openai/" + p.Model + " (rules fallback)", nil
+		}
+		fallthrough
+	case "rules":
+		return agent.RulesPlanner{}, "rules (offline)", nil
+	case "stub":
+		return agent.StubPlanner{}, "stub (scripted)", nil
+	case "deepseek":
+		p := agent.NewDeepSeekPlanner(nil)
+		if p.APIKey == "" {
+			return nil, "", fmt.Errorf("-planner deepseek requires DEEPSEEK_API_KEY")
+		}
+		return p, "deepseek/" + p.Model + " (no fallback)", nil
+	case "openai":
+		p := agent.NewOpenAIPlanner(nil)
+		if strings.TrimSpace(p.APIKey) == "" {
+			return nil, "", fmt.Errorf("-planner openai requires OPENAI_API_KEY")
+		}
+		return p, "openai/" + p.Model + " (no fallback)", nil
 	default:
-		return caseID
+		return nil, "", fmt.Errorf("unknown planner: %s", mode)
 	}
 }

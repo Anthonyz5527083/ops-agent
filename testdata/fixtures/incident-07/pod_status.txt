@@ -1,0 +1,6 @@
+NAME         READY   STATUS             RESTARTS   AGE
+worker-7     0/1     CrashLoopBackOff   2          9m
+
+Last State:   Terminated
+  Reason:     OOMKilled
+  Exit Code:  137

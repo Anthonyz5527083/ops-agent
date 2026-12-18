@@ -1,0 +1,5 @@
+Pod: unit-4
+Phase: Pending
+Reason: Pending
+PodScheduled: False 0/1 nodes are available: 1 Insufficient cpu. preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.
+Resources: {"requests": {"cpu": "999", "memory": "32Mi"}}

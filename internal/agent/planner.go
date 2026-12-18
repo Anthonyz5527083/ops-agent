@@ -4,15 +4,23 @@ import "context"
 
 // Step is one planner decision.
 type Step struct {
+	Fallback bool
 	// Kind is "tool_call" or "answer".
 	Kind string
 	// Tool + Args used when Kind == tool_call.
 	Tool string
 	Args map[string]string
+	// Remaining parameterless calls in a validated model response. The loop
+	// executes them in order, charging one step for each observation.
+	FollowingTools []string
+	Usage          *ModelUsage
 	// Answer used when Kind == answer.
 	Answer string
 	// Cause is a short likely-cause line for eval matching.
 	Cause string
+	// Scripted demo answers and exhausted sessions have no diagnosis code.
+	Diagnosis Diagnosis
+	Evidence  []Evidence
 	// Commands are suggested follow-up kubectl/read commands (never applied).
 	Commands []string
 }
@@ -39,7 +47,16 @@ type PlanInput struct {
 	ToolNames   []string
 }
 
-// Planner decides the next step. Stub is default; OpenAI is optional.
+// ModelUsage records response metadata without storing any provider messages.
+type ModelUsage struct {
+	Model            string `json:"model"`
+	ToolCalls        int    `json:"tool_calls"`
+	PromptTokens     int    `json:"prompt_tokens"`
+	CompletionTokens int    `json:"completion_tokens"`
+	TotalTokens      int    `json:"total_tokens"`
+}
+
+// Planner decides the next step.
 type Planner interface {
 	Plan(ctx context.Context, in PlanInput) (Step, error)
 }

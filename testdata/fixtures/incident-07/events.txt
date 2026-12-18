@@ -1,0 +1,2 @@
+LAST SEEN   TYPE      REASON             OBJECT          MESSAGE
+1m          Warning   FailedScheduling   pod/worker-7    0/2 nodes are available: 2 Insufficient cpu.

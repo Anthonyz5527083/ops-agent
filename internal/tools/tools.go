@@ -2,6 +2,7 @@ package tools
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 )
 
@@ -35,6 +36,7 @@ func (r *Registry) Names() []string {
 	for n := range r.byName {
 		out = append(out, n)
 	}
+	sort.Strings(out)
 	return out
 }
 

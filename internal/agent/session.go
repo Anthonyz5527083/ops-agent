@@ -10,20 +10,25 @@ import (
 
 // Session is persisted investigation state.
 type Session struct {
-	ID          string         `json:"id"`
-	CreatedAt   time.Time      `json:"created_at"`
-	UpdatedAt   time.Time      `json:"updated_at"`
-	UserInput   string         `json:"user_input"`
-	CaseID      string         `json:"case_id"`
-	Hypotheses  []string       `json:"hypotheses"`
-	ToolsCalled []string       `json:"tools_called"`
-	FailCounts  map[string]int `json:"fail_counts"`
-	History     []Observation  `json:"history"`
-	FinalAnswer string         `json:"final_answer,omitempty"`
-	FinalCause  string         `json:"final_cause,omitempty"`
-	Commands    []string       `json:"commands,omitempty"`
-	StepsUsed   int            `json:"steps_used"`
-	Retried     bool           `json:"retried"`
+	FallbackSteps []int          `json:"fallback_steps,omitempty"`
+	ModelUsage    []ModelUsage   `json:"model_usage,omitempty"`
+	ID            string         `json:"id"`
+	CreatedAt     time.Time      `json:"created_at"`
+	UpdatedAt     time.Time      `json:"updated_at"`
+	UserInput     string         `json:"user_input"`
+	CaseID        string         `json:"case_id"`
+	Hypotheses    []string       `json:"hypotheses"`
+	ToolsCalled   []string       `json:"tools_called"`
+	FailCounts    map[string]int `json:"fail_counts"`
+	History       []Observation  `json:"history"`
+	FinalAnswer   string         `json:"final_answer,omitempty"`
+	FinalCause    string         `json:"final_cause,omitempty"`
+	Diagnosis     Diagnosis      `json:"diagnosis,omitempty"`
+	Evidence      []Evidence     `json:"evidence,omitempty"`
+	Commands      []string       `json:"commands,omitempty"`
+	Exhausted     bool           `json:"exhausted,omitempty"`
+	StepsUsed     int            `json:"steps_used"`
+	Retried       bool           `json:"retried"`
 }
 
 // Store writes sessions as JSON under Dir.
