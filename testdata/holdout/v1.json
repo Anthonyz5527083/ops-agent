@@ -1,0 +1,187 @@
+[
+  {
+    "id": "h01",
+    "input": "新版本发布后，报表服务一直没有就绪副本。",
+    "status": "Pod ledger-digest-82f | Ready 0/1 | Restarts 0\nState: Waiting\n  Reason: CreateContainerConfigError",
+    "events": "Normal Pulled Image ledger:42 already present\nWarning Failed Error: configmap \"ledger-runtime-v42\" not found",
+    "log": "No application output before container creation.",
+    "expected": "config_missing",
+    "support": [
+      {
+        "tool": "get_events",
+        "contains": "configmap \"ledger-runtime-v42\" not found"
+      }
+    ]
+  },
+  {
+    "id": "h02",
+    "input": "最近一个同步任务异常退出，退出码 137。",
+    "status": "Pod sync-queue-w12 | Ready 0/1\nState: Terminated\n  Reason: Error\n  Exit Code: 137",
+    "events": "Normal Scheduled Bound to batch-b\nNormal Killing Stopping container sync",
+    "log": "checkpoint persisted\nshutting down workers",
+    "expected": "unknown",
+    "support": []
+  },
+  {
+    "id": "h03",
+    "input": "发布后有实例反复拉取镜像失败，节点上的其他服务正常。",
+    "status": "Pod mailer-d8a | Ready 0/1\nState: Waiting\n  Reason: ImagePullBackOff",
+    "events": "Normal Pulling registry.invalid/mail:v71\nWarning Failed Failed to pull image \"registry.invalid/mail:v71\": manifest unknown: tag v71\nNormal BackOff Retrying in 80s",
+    "log": "No application logs yet.",
+    "expected": "image_pull_failed",
+    "support": [
+      {
+        "tool": "get_events",
+        "contains": "manifest unknown: tag v71"
+      }
+    ]
+  },
+  {
+    "id": "h04",
+    "input": "夜间索引构建只跑了一半就重启了。",
+    "status": "Pod vector-index-ac7 | Ready 1/1 | Restarts 2\nLast State: Terminated\n  Reason: OOMKilled\n  Exit Code: 137\nLimit: 384Mi",
+    "events": "Normal Started Started container indexer\nNormal Pulled Using existing image",
+    "log": "loaded shard 51\nresident set 382Mi, next shard 52",
+    "expected": "oom_killed",
+    "support": [
+      {
+        "tool": "get_pod_status",
+        "contains": "Reason: OOMKilled"
+      }
+    ]
+  },
+  {
+    "id": "h05",
+    "input": "发布后有一批副本 Pending，怀疑镜像出错。",
+    "status": "Pod badges-2d9 | Ready 0/1\nPhase: Pending\nNode: <none>\nRequests: cpu=3200m",
+    "events": "Warning FailedScheduling 0/3 nodes are available: 2 Insufficient cpu, 1 node(s) were unschedulable.",
+    "log": "No container has been scheduled.",
+    "expected": "insufficient_cpu",
+    "support": [
+      {
+        "tool": "get_events",
+        "contains": "2 Insufficient cpu"
+      }
+    ]
+  },
+  {
+    "id": "h06",
+    "input": "新建的集群任务启动后鉴权失败，重试没有恢复。",
+    "status": "Pod registry-mirror-q4 | Ready 0/1\nState: Terminated\n  Reason: Error\n  Exit Code: 1",
+    "events": "Normal Started Started container mirror",
+    "log": "booting registry mirror\n403 Forbidden: User \"system:serviceaccount:artifacts:mirror-job\" cannot get resource \"secrets\" in namespace \"artifacts\"",
+    "expected": "secret_forbidden",
+    "support": [
+      {
+        "tool": "read_log",
+        "contains": "mirror-job\" cannot get resource \"secrets\""
+      }
+    ]
+  },
+  {
+    "id": "h07",
+    "input": "业务网关一直报 403，有人怀疑是读取 Secret 被拒。",
+    "status": "Pod router-c0b | Ready 1/1 | Restarts 0\nState: Running",
+    "events": "Normal Ready Readiness check passed",
+    "log": "GET /api/cart returned HTTP 403 Forbidden\nupstream policy denied this client address",
+    "expected": "unknown",
+    "support": []
+  },
+  {
+    "id": "h08",
+    "input": "构建任务的 Pod 一直在等待启动。",
+    "status": "Pod build-92e | Ready 0/1\nState: Waiting\n  Reason: ContainerCreating",
+    "events": "Normal Scheduled Bound to worker-c\nWarning FailedMount MountVolume.SetUp failed for volume \"rules\": configmap \"compiler-inputs\" not found",
+    "log": "Container still waiting for volume setup.",
+    "expected": "config_missing",
+    "support": [
+      {
+        "tool": "get_events",
+        "contains": "configmap \"compiler-inputs\" not found"
+      }
+    ]
+  },
+  {
+    "id": "h09",
+    "input": "上传服务在读配置时退出，近期改了服务账号。",
+    "status": "Pod transfer-s7f | Ready 0/1 | Restarts 4\nLast State: Terminated\n  Reason: Error\n  Exit Code: 1",
+    "events": "Normal Created Created container transfer\nWarning BackOff Restart delayed",
+    "log": "loading remote storage credentials\nForbidden: serviceaccount files:uploader cannot get secret/blob-keys\naborted before accepting requests",
+    "expected": "secret_forbidden",
+    "support": [
+      {
+        "tool": "read_log",
+        "contains": "uploader cannot get secret/blob-keys"
+      }
+    ]
+  },
+  {
+    "id": "h10",
+    "input": "发布后，模型预热任务始终卡在 Pending。",
+    "status": "Pod prewarm-87b | Ready 0/1\nPhase: Pending\nNode: <none>",
+    "events": "Warning FailedScheduling 0/2 nodes are available: 2 node(s) had untolerated taint {pool: reserved}.",
+    "log": "No application output.",
+    "expected": "unknown",
+    "support": []
+  },
+  {
+    "id": "h11",
+    "input": "节点上缓存过旧镜像，新实例没有启动。",
+    "status": "Pod alert-dispatch-56 | Ready 0/1\nState: Waiting\n  Reason: ErrImagePull",
+    "events": "Normal Pulling edge.invalid:5055/alerts:202\nWarning Failed Failed to pull image \"edge.invalid:5055/alerts:202\": dial tcp 192.0.2.45:5055: connect: connection refused",
+    "log": "Startup pending.",
+    "expected": "image_pull_failed",
+    "support": [
+      {
+        "tool": "get_events",
+        "contains": "connect: connection refused"
+      }
+    ]
+  },
+  {
+    "id": "h12",
+    "input": "巡检告警提示容器被 OOMKilled，希望确认。",
+    "status": "Pod thumbgen-6 | Ready 0/1\nState: Terminated\n  Reason: OOMKilled\n  Exit Code: 137",
+    "events": "Normal Created Created container thumbgen\nWarning BackOff Waiting to restart",
+    "log": "processed 23 large attachments\nupstream returned 401 for stale token, retry succeeded",
+    "expected": "oom_killed",
+    "support": [
+      {
+        "tool": "get_pod_status",
+        "contains": "Reason: OOMKilled"
+      }
+    ]
+  },
+  {
+    "id": "h13",
+    "input": "同一工作负载的两个容器均异常，告警没指明容器，请判断唯一根因。",
+    "status": "Pod notebook-3 | Ready 0/2\nContainer engine: Terminated\n  Reason: OOMKilled\nContainer proxy: Waiting\n  Reason: ImagePullBackOff",
+    "events": "Warning Failed Failed to pull image \"edge.invalid/proxy:55\" for proxy: pull access denied",
+    "log": "engine: starting batch compute",
+    "expected": "unknown",
+    "support": [
+      {
+        "tool": "get_pod_status",
+        "contains": "Reason: OOMKilled"
+      },
+      {
+        "tool": "get_events",
+        "contains": "pull access denied"
+      }
+    ]
+  },
+  {
+    "id": "h14",
+    "input": "扩容后多出的副本调度失败，值班同学说 CPU 可能不够。",
+    "status": "Pod audit-sink-271 | Ready 0/1\nPhase: Pending\nNode: <none>\nRequests: cpu=8 memory=1Gi",
+    "events": "Warning FailedScheduling 0/5 nodes are available: 5 Insufficient cpu.\nNormal NotTriggerScaleUp Reached maximum node group size",
+    "log": "No pod log stream.",
+    "expected": "insufficient_cpu",
+    "support": [
+      {
+        "tool": "get_events",
+        "contains": "5 Insufficient cpu"
+      }
+    ]
+  }
+]
