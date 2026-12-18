@@ -55,16 +55,10 @@ func LoadCases(path string) ([]Case, error) {
 }
 
 func Run(ctx context.Context, cases []Case, fixRoot fixtures.Root, storeDir string) (Report, error) {
-	reg := tools.NewRegistry(
-		tools.GetPodStatus{Fix: fixRoot},
-		tools.GetEvents{Fix: fixRoot},
-		tools.ReadLog{Fix: fixRoot},
-		tools.GrepError{Fix: fixRoot},
-		tools.GetMetrics{Fix: fixRoot},
-	)
+	reg := tools.RegistryFromFixtures(fixRoot)
 	planner := agent.StubPlanner{}
 	store := agent.NewStore(storeDir)
-	loop := &agent.Loop{Planner: planner, Tools: reg, Store: store, MaxSteps: 8}
+	loop := &agent.Loop{Planner: planner, Tools: reg, Store: store, MaxSteps: 8, LockCase: true}
 
 	var rep Report
 	var toolHits, causeHits, stepSum float64
