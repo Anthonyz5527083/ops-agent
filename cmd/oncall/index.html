@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ops Agent · 值班台</title>
+<style>
+:root{--fg:#152f38;--dim:#516870;--border:#d9e3e4;--mint:#08745d;--navy:#112f38;--paper:#f5f8f8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--fg);font:15px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere}
+.wrap{width:min(1120px,92%);margin:auto}
+header{background:var(--navy);color:white}
+.spread,.brand,.row,.tabs,.meta,.stats,.tools,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.spread,.controls{justify-content:space-between}
+header .spread{min-height:62px;padding:12px 0}
+.brand{font-size:19px;letter-spacing:.01em;font-weight:680}
+#status{font-size:13px;color:#bcdfd6}
+#status:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:9px;background:#65e3bd}
+#status.bad{color:#ffce85}#status.bad:before{background:#ffb74e}
+h1,h2,h3,p{margin:0}h1{font-size:32px;line-height:1.32;letter-spacing:-.04em}
+h2{font-size:18px}h3{font-size:16px}
+small,.dim,.meta,footer{color:var(--dim);font-size:13px}
+.hero{margin:28px 0 23px}.hero .dim{margin-top:6px}
+.stats{gap:0;flex-wrap:nowrap}
+.stats div{display:grid;text-align:center;min-width:94px;padding:0 18px;font-size:13px;color:var(--dim)}
+.stats div+div{border-left:1px solid #cddada}
+.stats strong{font-weight:650;font-size:28px;line-height:1.22;color:var(--fg);font-variant-numeric:tabular-nums}
+.stats div:last-child strong{color:var(--mint)}
+button,input{background:#fff;border:1px solid #cbd8d9;border-radius:7px;color:inherit;padding:8px 13px;font:inherit;font-size:14px}
+button{cursor:pointer;font-weight:550}
+button:hover{border-color:var(--mint);color:var(--mint)}
+:focus-visible{outline:3px solid #4c9ed3;outline-offset:2px}
+#replay{background:white;border:1px solid var(--border);border-radius:12px;padding:18px 22px 17px}
+#replay b{font-size:15px}
+#steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:7px;margin:13px 0}
+#steps button{border-color:transparent;text-align:left;background:#f0f5f5;padding:9px 12px;min-width:0}
+#steps button span{display:block;color:var(--dim);font:12px/1.6 Consolas,monospace}
+#steps button[aria-pressed=true]{background:var(--mint);color:white}
+#steps button[aria-pressed=true] span{color:#d6fff4}
+#caption{color:#33525a;font-size:14px}
+.controls{margin:25px 0 16px;border-bottom:1px solid #cddada;gap:10px}
+.tabs{gap:22px;flex-wrap:nowrap}
+.tabs button{font-size:16px;border:0;background:none;border-radius:0;padding:10px 1px 13px;color:var(--dim);border-bottom:3px solid transparent}
+.tabs button[aria-pressed=true]{color:var(--mint);border-bottom-color:var(--mint)}
+.tools{padding-bottom:10px;gap:8px}
+input{width:250px;max-width:100%;min-width:0}
+#export{color:#115e52}
+article,.empty{background:#fff;padding:20px 23px 17px;border:1px solid var(--border);margin-bottom:14px;border-radius:12px;box-shadow:0 2px 4px #213f4804}
+article h2{font-size:19px;letter-spacing:-.01em}
+.pill{display:inline-block;padding:3px 9px;background:#fff0d6;font-size:13px;color:#86460c;border-radius:6px;font-weight:600}
+.good{background:#dcf5eb;color:#08614f}
+.source{background:#e6effb;color:#2d588b}
+.mock{background:#f1ecfd;color:#694d91}
+.meta{gap:5px 16px;margin-top:7px;font-variant-numeric:tabular-nums}
+.brief{display:grid;grid-template-columns:1fr 1.4fr;gap:15px;margin:15px 0 12px;padding:14px 16px;background:#f5f8f8;border-radius:7px}
+.brief small{display:block;margin-bottom:3px}
+.brief p{font-size:14px}
+.context{margin-top:9px;color:#735219;font-size:14px}
+details{margin-top:10px;font-size:14px}
+summary{color:var(--mint);cursor:pointer;font-weight:570}
+ol{list-style:none;margin:15px 2px 5px 5px;padding:0 0 0 17px;border-left:1px solid #b9d7ce}
+li{position:relative;display:grid;grid-template-columns:83px 96px auto;gap:7px;margin:0 0 12px}
+li:before{content:'';position:absolute;left:-22px;top:7px;width:8px;height:8px;border-radius:50%;background:#258369;box-shadow:0 0 0 3px white}
+time{color:var(--dim);font-family:Consolas,monospace}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#eaf1f1;padding:10px}
+footer{margin:22px 0 40px}
+#checks{margin-top:15px;padding:14px 18px;background:#e8f1f0;border-radius:8px}
+#checks p{padding-top:7px}
+[hidden]{display:none!important}
+@media(max-width:840px){
+ #steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .stats div{min-width:70px;padding:0 10px}
+ .tools{width:100%}.tools input{flex:1}
+ .controls{align-items:flex-start;flex-direction:column-reverse}
+ .tools{padding-bottom:0}
+ .brief{grid-template-columns:1fr;gap:8px}
+}
+@media(max-width:600px){
+ .hero{margin:18px 0}.stats{width:100%;margin-top:3px}.stats div{min-width:0;flex:1;padding:0 4px;font-size:12px}
+ h1{font-size:27px}.stats strong{font-size:24px}article,#replay,.empty{padding:14px}
+ #steps{gap:5px}#steps button{font-size:13px;padding:7px}
+ .row,.spread{gap:8px}.meta{gap:3px 10px;font-size:12px}
+ .brand{font-size:17px}#status{font-size:12px}
+ .brief{padding:12px}article h2{font-size:17px}
+ li{grid-template-columns:76px auto}li span{grid-column:1/-1}
+ .tools button{font-size:13px;padding-inline:9px}
+}
+</style>
+</head>
+<body>
+<header><div class="spread wrap">
+<div class="brand"><svg width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="1" y="1" width="30" height="30" rx="9" fill="#126453"/><path d="M4 17H10L14 8L18 24L22 14L24 17H28" stroke="#8af4d2" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>Ops Agent</div>
+<span id="status" role="status">正在读取</span></div></header>
+<div class="wrap">
+<div class="hero spread">
+<div><h1>值班台</h1><p class="dim" id="scope"></p></div>
+<div class="stats"><div><strong id="a">–</strong>待跟进</div><div><strong id="b">–</strong>待审批</div><div><strong id="c">–</strong>涉及节点</div><div><strong id="d">–</strong>已复验</div></div>
+</div>
+<section id="replay" hidden>
+<div class="spread"><b>挂载失败与机房高温 · 实验回放</b><small>本机 k3d　/　温度为模拟输入　/　审批为实验指令</small></div>
+<nav aria-label="选择实验阶段" id="steps"></nav><p id="caption" aria-live="polite"></p>
+</section>
+<div class="controls"><div class="tabs"><button id="inbox">值班收件箱</button><button id="archive">案例库</button></div>
+<div class="tools"><input aria-label="搜索案例" type="search" placeholder="搜索故障、节点或案例编号"><button id="export">下载交接摘要 ↓</button></div></div>
+<main></main>
+<details id="checks" hidden><summary>查看本机复验与重启证据</summary></details>
+<footer>同一节点上的告警需要分别取证。复验结果只覆盖采集到的信号，业务可用性仍需单独检查。</footer>
+</div>
+<!-- SNAPSHOT -->
+<script>
+'use strict';
+const $=s=>document.querySelector(s), main=$('main'), snapshot=$('#snapshot');
+const state={OPEN:'需排查',PENDING:'等待审批',EXECUTING:'执行中',VERIFYING:'等待复验',RECOVERED:'已复验',STALE:'读数过期',REVIEW:'需人工确认',GONE:'原实例消失',REJECTED:'已拒绝'};
+const kinds={FailedMount:'配置挂载失败',inlet_c:'进风温度异常',fan_rpm:'风扇转速偏低',gpu_ecc_delta:'GPU 新增 ECC 错误',node_pressure:'节点压力',node_not_ready:'节点未就绪',container_restarts_delta:'容器重启'};
+let book={},list=[],all=false,last='',stage='',caption='';
+const active=c=>!['RECOVERED','GONE'].includes(c.State);
+const simulated=c=>c.Source==='模拟信号'||c.Key?.endsWith('/true')||(!c.UID&&c.Finding.includes('模拟信号'));
+const origin=c=>c.UID?'Kubernetes':simulated(c)?'模拟传感器':'外部信号';
+const raw=s=>s.split(' · ').slice(1).join(' · ')||s;
+const note=c=>c.History.at(-1)||'';
+const stamp=s=>new Date(s).toLocaleString('zh-CN',{hour12:false});
+const sorted=()=>[...list].sort((a,b)=>Number(active(b))-Number(active(a))||Number(!!b.UID)-Number(!!a.UID)||new Date(b.First)-new Date(a.First));
+function el(p,tag,text,cls){const n=document.createElement(tag);n.textContent=text;if(cls)n.className=cls;p.append(n);return n}
+function context(c){
+ if(!active(c)||!c.Node)return '';
+ const peers=list.filter(x=>active(x)&&x.Node===c.Node&&x.ID!==c.ID);
+ if(!peers.length)return '';
+ const hazards=peers.filter(v=>!v.UID&&!simulated(v)&&['inlet_c','fan_rpm','node_not_ready','node_pressure','gpu_ecc_delta'].includes(v.Kind));
+ if(c.State==='PENDING'&&hazards.length)return '同节点外部告警尚未复验。提交批准后将转人工检查。';
+ if(c.UID&&peers.some(simulated))return '同节点还有模拟信号。仅用于演练，不能作为挂载失败的原因。';
+ const pods=new Set([c,...peers].filter(x=>x.UID).map(x=>x.UID));
+ return '同节点另有 '+peers.length+' 条待查记录。'+(pods.size>=2?'涉及 '+pods.size+' 个 Pod，建议先对齐节点事件与故障时间。':'请分别核对时间和原因。');
+}
+function advice(c){
+ if(c.State==='REVIEW'||c.State==='GONE'||c.State==='REJECTED'||c.State==='STALE')return raw(note(c));
+ if(c.State==='RECOVERED')return raw(note(c));
+ if(!c.UID&&c.Verified===1)return '已收到一次正常读数，等待第二个不同时间的样本。';
+ return c.Next
+}
+function draw(){
+ const opened=new Set(Array.from(document.querySelectorAll('article details[open]'),v=>v.id));
+ main.replaceChildren();
+ const now=list.filter(active),q=$('input').value.toLowerCase().trim();
+ $('#a').textContent=now.length;$('#b').textContent=now.filter(c=>c.State==='PENDING').length;
+ $('#c').textContent=new Set(list.map(c=>c.Node).filter(Boolean)).size;$('#d').textContent=list.filter(c=>c.State==='RECOVERED').length;
+ $('#inbox').setAttribute('aria-pressed',!all);$('#archive').setAttribute('aria-pressed',all);
+ $('#inbox').textContent='值班收件箱 · '+now.length;$('#archive').textContent='案例库 · '+list.length;
+ for(const c of sorted()){
+  if((!all&&!active(c))||![c.ID,c.Kind,c.UID,c.Node,c.Target,c.Finding,c.Next,c.History.join(' '),kinds[c.Kind],origin(c),state[c.State]].join(' ').toLowerCase().includes(q))continue;
+  const art=el(main,'article',''),head=el(art,'div','','spread'),row=el(head,'div','','row');
+  el(row,'span',origin(c),simulated(c)?'pill mock':'pill source');
+  el(row,'h2',(kinds[c.Kind]||c.Kind)+' / '+c.Target);
+  el(head,'span',state[c.State]||c.State,c.State==='RECOVERED'?'pill good':'pill');
+  const meta=el(art,'div','','meta');
+  for(const s of [c.Node||'未调度',c.Kind+' × '+c.Count,'首次 '+stamp(c.First),'#'+c.ID])el(meta,'span',s);
+  const body=el(art,'div','','brief');
+  for(const [label,value] of [['故障证据',c.Finding],[c.State==='RECOVERED'?'复验结果':c.State==='REVIEW'?'暂停原因':'处置建议',advice(c)]]){
+   const part=el(body,'div','');el(part,'small',label);el(part,'p',value)
+  }
+  if(context(c))el(art,'p',context(c),'context');
+  const related=list.filter(v=>v.Kind===c.Kind&&v.ID!==c.ID&&v.State==='RECOVERED'&&simulated(v)===simulated(c)&&new Date(v.History.at(-1).split(' ')[0])<=new Date(c.First));
+  if(related.length)el(art,'p','同类已复验记录　'+related.slice(-3).map(v=>'#'+v.ID+' '+v.Target).join('、'),'dim');
+  if(!snapshot&&c.State==='PENDING'&&c.Plan){
+   const box=el(art,'details','');box.id='act'+c.ID;box.open=opened.has(box.id);
+   el(box,'summary','审阅实验计划 · 需要独立的 Kubernetes 写权限');
+   el(box,'p','仅给 demo-settings 添加 mode=safe。版本 '+c.Version+'。有效期至 '+stamp(c.Until)+'。在 deploy/oncall 目录选择一条指令，再按提示输入本地计划码。');
+   el(box,'pre',['approve','reject'].map(a=>'./decide.ps1 -CaseID '+c.ID+' -Action '+a).join('\n'));
+   el(box,'p','本地计划码　'+c.Plan)
+  }
+  const h=el(art,'details','');h.id='trail'+c.ID;h.open=opened.has(h.id);
+  el(h,'summary','处置记录 · '+c.History.length+' 条');
+  const trail=el(h,'ol','');
+  for(const line of c.History){
+   const [ts,code]=line.split(/\s+/),li=el(trail,'li','');
+   el(li,'time',new Date(ts).toLocaleTimeString('zh-CN',{hour12:false}));el(li,'b',state[code]||code);el(li,'span',raw(line))
+  }
+  if(c.UID)el(h,'p','Pod UID　'+c.UID,'dim');
+  if(c.State==='RECOVERED')el(h,'p','复查建议　'+c.Next,'dim')
+ }
+ if(!main.children.length)el(main,'div',q?'没有匹配的记录。':'暂无待跟进故障，可切换到案例库查看历史。','empty')
+}
+function show(next,reset=false){
+ book=next;list=book.Cases||[];
+ if(reset){all=!list.some(active);$('input').value=''}
+ $('#scope').textContent=book.Namespace+'　/　'+(snapshot?'离线回放 · 本地时间':'每轮采集后等待 6 秒');
+ draw()
+}
+$('#archive').onclick=()=>{all=true;draw()};$('#inbox').onclick=()=>{all=false;draw()};$('input').oninput=draw;
+function handoff(){
+ const lines=['Ops Agent 值班交接',book.Namespace+'　'+$('#status').textContent,stage,caption,'待跟进 '+list.filter(active).length+' 条，已复验 '+list.filter(c=>c.State==='RECOVERED').length+' 条。'];
+ for(const c of sorted()){
+  lines.push('','['+state[c.State]+'] '+c.Target+' / '+c.Kind+' × '+c.Count+'　#'+c.ID,origin(c)+'　'+(c.Node||'未调度')+'　首次 '+stamp(c.First),c.Finding,advice(c));
+  if(context(c))lines.push(context(c));
+  if(c.State==='RECOVERED'&&c.UID)lines.push('最终变更记录　'+(c.History.filter(s=>s.includes('  VERIFYING ')).map(raw).at(-1)||'未记录自动变更'));
+ }
+ return lines.filter(s=>s!==undefined).join('\n')+'\n\n复验只覆盖当前证据，业务指标需独立确认。\n'
+}
+$('#export').onclick=()=>{
+ const a=document.createElement('a');a.download='ops-handoff.txt';
+ a.href=URL.createObjectURL(new Blob(['\ufeff'+handoff()],{type:'text/plain;charset=utf-8'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
+};
+function replay(data){
+ $('#status').textContent='离线快照 · 无集群连接';
+ if(!data.Steps){show(data,true);return}
+ $('#replay').hidden=false;
+ const steps=data.Steps.map((item,i)=>{
+  const btn=el($('#steps'),'button','');
+  el(btn,'span','0'+(i+1));btn.append(item.Title);
+  btn.onclick=()=>{
+   steps.forEach(v=>v.setAttribute('aria-pressed',v===btn));
+   stage='本机 k3d 隔离实验 · 模拟温度 · 测试审批 · '+item.Title;caption=item.Caption;
+   $('#caption').textContent=caption;show(item.Book,true)
+  };
+  return btn
+ });
+ steps.at(-1).click();
+ if(data.Checks){
+  $('#checks').hidden=false;
+  for(const item of data.Checks)el($('#checks'),'p',item)
+ }
+}
+async function sync(){
+ try{
+  const r=await fetch('api/cases',{cache:'no-store'});if(!r.ok)throw Error();
+  const data=await r.text(),ts=new Date(r.headers.get('X-Last-Success'));
+  const stale=!ts.getTime()||Date.now()-ts>45000;
+  $('#status').textContent=stale?'部分采集过期，检查输入':'最近采集 '+stamp(ts);
+  $('#status').className=stale?'bad':'';
+  if(data!==last){show(JSON.parse(data),!last);last=data}
+ }catch{$('#status').textContent='无法读取，以下可能为旧数据';$('#status').className='bad'}
+ setTimeout(sync,5000)
+}
+if(snapshot)replay(JSON.parse(snapshot.textContent));else if(location.protocol==='file:')$('#status').textContent='请打开交付目录中的 index.html';else sync();
+</script>
+</body>
+</html>

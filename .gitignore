@@ -1,4 +1,6 @@
 /bin/
+/build-local/
+/shift.html
 /data/
 *.exe
 *.test

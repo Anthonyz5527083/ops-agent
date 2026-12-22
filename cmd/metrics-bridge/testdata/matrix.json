@@ -1,0 +1,59 @@
+{
+  "status": "success",
+  "data": {
+    "resultType": "matrix",
+    "result": [
+      {
+        "metric": {
+          "__name__": "ipmi_temperature_celsius",
+          "instance": "bmc-01",
+          "name": "Inlet Temp"
+        },
+        "values": [
+          [
+            1797963700,
+            "27"
+          ],
+          [
+            1797963720,
+            "39.5"
+          ]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "ipmi_fan_speed_rpm",
+          "instance": "bmc-01",
+          "name": "Fan 1"
+        },
+        "values": [
+          [
+            1797963700,
+            "2100"
+          ],
+          [
+            1797963720,
+            "300"
+          ]
+        ]
+      },
+      {
+        "metric": {
+          "__name__": "DCGM_FI_DEV_ECC_DBE_VOL_TOTAL",
+          "instance": "dcgm-01",
+          "UUID": "GPU-DEMO-01"
+        },
+        "values": [
+          [
+            1797963700,
+            "12"
+          ],
+          [
+            1797963720,
+            "13"
+          ]
+        ]
+      }
+    ]
+  }
+}

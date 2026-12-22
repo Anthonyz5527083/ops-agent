@@ -1,0 +1,29 @@
+[
+  {
+    "ID": "rack-inlet",
+    "Node": "worker-01",
+    "Metric": "ipmi_temperature_celsius",
+    "Match": {
+      "instance": "bmc-01",
+      "name": "Inlet Temp"
+    }
+  },
+  {
+    "ID": "rack-fan",
+    "Node": "worker-01",
+    "Metric": "ipmi_fan_speed_rpm",
+    "Match": {
+      "instance": "bmc-01",
+      "name": "Fan 1"
+    }
+  },
+  {
+    "ID": "gpu-01",
+    "Node": "worker-01",
+    "Metric": "DCGM_FI_DEV_ECC_DBE_VOL_TOTAL",
+    "Match": {
+      "instance": "dcgm-01",
+      "UUID": "GPU-DEMO-01"
+    }
+  }
+]
