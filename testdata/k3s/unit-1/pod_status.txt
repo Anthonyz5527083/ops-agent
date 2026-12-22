@@ -1,7 +1,0 @@
-Pod: unit-1
-Phase: Pending
-Reason: CreateContainerConfigError
-Ready: False
-Restarts: 0
-PodScheduled: True
-Resources: {"limits": {"cpu": "250m", "memory": "64Mi"}, "requests": {"cpu": "250m", "memory": "64Mi"}}

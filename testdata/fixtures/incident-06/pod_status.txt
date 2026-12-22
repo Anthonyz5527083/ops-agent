@@ -1,6 +1,0 @@
-NAME         READY   STATUS             RESTARTS   AGE
-worker-6     0/1     CrashLoopBackOff   3          6m
-
-Last State:   Terminated
-  Reason:     Error
-  Exit Code:  137

@@ -1,2 +1,0 @@
-POD                          CPU(cores)   MEMORY(bytes)
-payment-api-7d9f8b-xk2nq     3m           28Mi

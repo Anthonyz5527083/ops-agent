@@ -1,6 +1,0 @@
-Warning FailedScheduling 0/1 nodes are available: 1 node(s) had untolerated taint(s). preemption: 0/1 nodes are available: 1 Preemption is not helpful for scheduling.
-Warning FailedCreatePodSandBox Failed to create pod sandbox: rpc error: code = Unknown desc = failed to setup network for sandbox "5563c24c0bfe03ae53d89df6cb39c807af40c1ff91496e2bb4b42b82ddba76e5": plugin type="flannel" failed (add): failed to load flannel 'subnet.env' file: open /run/flannel/subnet.env: no such file or directory. Check the flannel pod log for this node.
-Normal Scheduled Successfully assigned ops-lab/unit-3 to ops-lab-node
-Normal Pulled Container image "docker.io/library/ops-worker:v1" already present on machine and can be accessed by the pod
-Normal Created Container created
-Normal Started Container started

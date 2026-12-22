@@ -1,2 +1,0 @@
-*.sh text eol=lf
-deploy/oncall/*.yaml text eol=lf

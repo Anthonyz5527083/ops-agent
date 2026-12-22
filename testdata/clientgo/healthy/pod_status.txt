@@ -1,7 +1,0 @@
-NAME READY STATUS RESTARTS UID
-sample 1/1 Running 0 2b30d045-6943-4781-97f5-f56a287259d0
-Container: init
-Reason: Completed
-Exit Code: 0
-Container: app
-State: Running

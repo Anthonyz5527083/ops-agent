@@ -1,6 +1,0 @@
-NAME READY STATUS RESTARTS UID
-sample 0/1 Pending 0 732f2c10-6083-47bc-9447-eb821e4092ab
-Container: init
-Reason: PodInitializing
-Container: app
-Reason: PodInitializing

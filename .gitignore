@@ -1,9 +1,0 @@
-/bin/
-/build-local/
-/shift.html
-/data/
-*.exe
-*.test
-.DS_Store
-web/node_modules/
-web/dist/

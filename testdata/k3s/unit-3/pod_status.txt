@@ -1,8 +1,0 @@
-Pod: unit-3
-Phase: Failed
-Reason: OOMKilled
-Exit Code: 137
-Ready: False
-Restarts: 0
-PodScheduled: True
-Resources: {"limits": {"cpu": "250m", "memory": "32Mi"}, "requests": {"cpu": "250m", "memory": "32Mi"}}

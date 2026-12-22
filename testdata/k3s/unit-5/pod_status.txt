@@ -1,8 +1,0 @@
-Pod: unit-5
-Phase: Failed
-Reason: Error
-Exit Code: 1
-Ready: False
-Restarts: 0
-PodScheduled: True
-Resources: {"limits": {"cpu": "250m", "memory": "64Mi"}, "requests": {"cpu": "250m", "memory": "64Mi"}}

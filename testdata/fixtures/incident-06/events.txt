@@ -1,2 +1,0 @@
-LAST SEEN   TYPE      REASON    OBJECT           MESSAGE
-30s         Warning   BackOff   pod/worker-6     Back-off restarting failed container worker

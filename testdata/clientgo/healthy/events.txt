@@ -1,7 +1,0 @@
-Normal Started Container started
-Normal Scheduled Successfully assigned ops-lab/sample to ops-lab-node
-Normal Pulled Container image "docker.io/library/probe-busybox:1.37.0" already present on machine and can be accessed by the pod
-Normal Created Container created
-Normal Started Container started
-Normal Pulled Container image "docker.io/library/probe-busybox:1.37.0" already present on machine and can be accessed by the pod
-Normal Created Container created
