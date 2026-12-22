@@ -4,6 +4,10 @@
 
 **Ops Agent** groups repeated Kubernetes warnings into one incident with evidence, suggested fixes and recovery checks.
 
+![On-call dashboard showing evidence and recovery checks for a missing configuration key and a simulated inlet temperature spike](docs/assets/oncall-dashboard.png)
+
+*In the local k3d lab, Ops Agent grouped 13 `FailedMount` warnings into one incident and verified recovery from a simulated temperature spike separately.*
+
 | Feature | What you can do |
 | --- | --- |
 | Triage | Group events by Pod UID and failure type, then check container status and logs. |
