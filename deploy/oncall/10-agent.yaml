@@ -21,7 +21,7 @@ rules:
   verbs: ["get"]
 - apiGroups: [""]
   resources: ["configmaps"]
-  resourceNames: ["demo-settings","opsdesk-decision","opsdesk-sensors"]
+  resourceNames: ["demo-settings","opsdesk-decision","opsdesk-sensors","opsdesk-notes"]
   verbs: ["get"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -53,6 +53,23 @@ rules:
 - apiGroups: [""]
   resources: ["configmaps"]
   resourceNames: ["opsdesk-sensors"]
+  verbs: ["get","patch"]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: opsdesk-notes
+  namespace: opsdesk-lab-1223
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opsdesk-curator
+  namespace: opsdesk-lab-1223
+rules:
+- apiGroups: [""]
+  resources: ["configmaps"]
+  resourceNames: ["opsdesk-notes"]
   verbs: ["get","patch"]
 ---
 apiVersion: v1
@@ -88,7 +105,7 @@ spec:
         seccompProfile: {type: RuntimeDefault}
       containers:
       - name: agent
-        image: opsdesk-local:0.1.1
+        image: opsdesk-local:0.2.0
         imagePullPolicy: Never
         securityContext:
           allowPrivilegeEscalation: false
@@ -100,6 +117,8 @@ spec:
             fieldRef: {fieldPath: metadata.namespace}
         - name: ALLOW_LAB_REPAIR
           value: mode-v1
+        - name: READ_SOLUTION_NOTES
+          value: "true"
         volumeMounts:
         - {name: archive, mountPath: /cases}
         resources:

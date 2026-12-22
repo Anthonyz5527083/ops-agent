@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="description" content="Practice Kubernetes incident response with kubectl why. Four interactive scenarios. No cluster, accounts or API keys.">
+<title>Ops Agent · Kubernetes on-call lab</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./desk.css">
+<script defer src="./reports.js"></script>
+<script defer src="./app.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="brand"><svg viewBox="0 0 40 40" width="34" height="34" fill="none" aria-hidden="true"><rect x="1" y="1" width="38" height="38" rx="12" fill="#0b705f"/><path d="M5 22h7l5-13 5 22 5-15 3 6h5" stroke="#81f0c9" stroke-linecap="round" stroke-linejoin="round" stroke-width="3"/></svg>Ops Agent</div>
+  <div class="tools"><button id="lang"></button><a href="https://github.com/Anthonyz5527083/ops-agent" target="_blank" rel="noreferrer">GitHub ↗</a></div>
+</div></header>
+<div class="wrap">
+  <div class="headline bar"><div><h1 id="title"></h1><p id="intro"></p></div><span class="safe" id="safe"></span></div>
+  <div id="layout">
+    <aside>
+      <div class="eyebrow" id="choose"></div>
+      <nav id="scenarios"></nav>
+      <button id="memory"></button>
+      <div id="score"></div>
+    </aside>
+    <main id="panel" aria-live="polite"></main>
+  </div>
+  <footer class="bar"><span id="foot"></span><button id="reset"></button></footer>
+</div>
+<noscript>Enable JavaScript to run this local demo. 请启用 JavaScript 运行演示。</noscript>
+</body>
+</html>

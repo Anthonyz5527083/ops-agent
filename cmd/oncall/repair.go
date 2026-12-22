@@ -131,5 +131,6 @@ func (d *Desk) decide(ctx context.Context, c *Case, p *v1.Pod) {
 		stop("补丁冲突或结果不明，禁止自动重试。")
 		return
 	}
+	c.Action = labAction
 	d.change(c, "VERIFYING", "已补入 mode=safe · 配置版本 "+result.ResourceVersion+"。等待连续两次复核。")
 }

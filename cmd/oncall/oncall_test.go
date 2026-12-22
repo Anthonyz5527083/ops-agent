@@ -28,6 +28,7 @@ type cluster struct {
 	core.CoreV1Interface
 	pod                      v1.Pod
 	cm, approval, sensors    v1.ConfigMap
+	notes                    v1.ConfigMap
 	warnings                 []v1.Event
 	beforeWrite              func([]byte)
 	writes, checks           int
@@ -89,6 +90,8 @@ func (a configs) Get(_ context.Context, name string, _ meta.GetOptions) (*v1.Con
 		return f.cm.DeepCopy(), nil
 	case "opsdesk-sensors":
 		return f.sensors.DeepCopy(), nil
+	case "opsdesk-notes":
+		return f.notes.DeepCopy(), nil
 	case "opsdesk-decision":
 		f.checks++
 		if f.withdraw && f.checks > 1 {

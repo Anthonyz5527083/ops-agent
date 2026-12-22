@@ -28,7 +28,12 @@ type Case struct {
 	Verified                                               int
 	SensorAt                                               time.Time
 	// Source marks new sensor records explicitly. Older books encode it in Key.
-	Source string `json:",omitempty"`
+	Source     string    `json:",omitempty"`
+	Signature  string    `json:",omitempty"`
+	Action     string    `json:",omitempty"`
+	ResolvedAt time.Time `json:",omitzero"`
+	Proof      string    `json:",omitempty"`
+	Note       string    `json:",omitempty"`
 }
 type Book struct {
 	Namespace string
@@ -42,6 +47,7 @@ type Desk struct {
 	Path   string
 	Now    time.Time
 	Repair bool
+	Notes  bool
 	dirty  bool
 	mu     sync.RWMutex
 	public []byte
@@ -50,16 +56,22 @@ type Desk struct {
 
 func (d *Desk) change(c *Case, state, note string) {
 	c.State = state
+	if state == "RECOVERED" {
+		c.ResolvedAt, c.Proof = d.Now, note
+	}
 	c.History = append(c.History, d.Now.Format(time.RFC3339)+"  "+state+" · "+note)
 	d.dirty = true
 	// JSONL is the local notification stream. Never forward raw log or event text.
 	b, _ := json.Marshal(map[string]any{"case": c.ID, "namespace": d.Namespace, "target": c.Target, "node": c.Node, "kind": c.Kind, "state": state, "summary": note, "next": c.Next})
 	fmt.Println(string(b))
 }
+func (c *Case) closed() bool {
+	return c.State == "RECOVERED" || c.State == "GONE" || c.State == "COMPLETED"
+}
 func (d *Desk) active(key string) *Case {
 	for i := len(d.Cases) - 1; i >= 0; i-- {
 		c := d.Cases[i]
-		if c.Key == key && c.State != "RECOVERED" && c.State != "GONE" {
+		if c.Key == key && !c.closed() {
 			return c
 		}
 	}
@@ -164,6 +176,7 @@ func (d *Desk) cycle() {
 	}
 	sensorsOK := d.sensors(ctx)
 	podsOK := d.pods(ctx)
+	notesOK := !d.Notes || d.readNotes(ctx)
 	if !podsOK {
 		// An unavailable API interrupts a consecutive Pod verification.
 		for _, c := range d.Cases {
@@ -176,7 +189,7 @@ func (d *Desk) cycle() {
 		log.Print("storage unavailable")
 		return
 	}
-	if podsOK && sensorsOK {
+	if podsOK && sensorsOK && notesOK {
 		d.mu.Lock()
 		d.LastOK = time.Now()
 		d.mu.Unlock()
@@ -203,6 +216,7 @@ func main() {
 		log.Fatal("reader init")
 	}
 	d := &Desk{K: k, Reader: reader, Path: "/cases/book.json", Now: time.Now().UTC(), Repair: ns == lab && os.Getenv("ALLOW_LAB_REPAIR") == "mode-v1"}
+	d.Notes = os.Getenv("READ_SOLUTION_NOTES") == "true"
 	if e = d.load(ns); e != nil {
 		log.Fatal(e)
 	}
@@ -221,6 +235,14 @@ func main() {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
 		switch r.URL.Path {
+		case "/api/knowledge":
+			b, err := d.knowledgeJSON()
+			if err != nil {
+				http.Error(w, "knowledge unavailable", 503)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.Write(b)
 		case "/api/cases":
 			d.mu.RLock()
 			b, ts := d.public, d.LastOK

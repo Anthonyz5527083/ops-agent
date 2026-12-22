@@ -8,7 +8,7 @@ function Read-LabResource([string]$Name) {
  if ($LASTEXITCODE -or $obj.metadata.namespace -ne 'opsdesk-lab-1223'){ throw "Could not verify $Name" }
  return $obj
 }
-foreach ($target in 'demo-settings','opsdesk-decision','opsdesk-sensors') {
+foreach ($target in 'demo-settings','opsdesk-decision','opsdesk-sensors','opsdesk-notes') {
  $allowed=kubectl @k auth can-i patch "configmap/$target" $as
  if ($allowed -ne 'no') {throw "Expected no patch permission for $target"}
 }
@@ -46,6 +46,8 @@ try {
  if(!$case.Count){throw 'Missing verified incident for sample UID'}
  $ui=Invoke-WebRequest -NoProxy "$base/" -TimeoutSec 8
  if(!$ui.Content.Contains('id="export"')){throw 'Unexpected UI'}
+ $kb=Invoke-RestMethod -NoProxy "$base/api/knowledge" -TimeoutSec 8
+ if($kb.Namespace -ne $book.Namespace -or $case[-1].ID -notin $kb.Entries.ID){throw 'Verified incident not indexed'}
  [pscustomobject]@{SampleUID=$uid;ReadyChecks=2;Marker='mount-ok';PatchGranted=$false;PVC=$pvc.status.phase;Archive=$book.Cases.Count;Warnings=$case[-1].Count;LastCollection=$fresh}
 } finally {
  if($proc -and !$proc.HasExited){$proc.Kill();$proc.WaitForExit()}

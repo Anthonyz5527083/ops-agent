@@ -4,14 +4,15 @@
 
 ## Start the lab
 
-Run from the repository root on Linux or WSL (amd64). Install Go 1.26+, Docker, k3d and kubectl. Skip the first command if the cluster already exists.
+Run from the repository root with Go 1.26+, Docker running Linux containers, k3d and kubectl. Tested on WSL / amd64. The script also recognizes arm64 Docker servers. With Windows tools in WSL, use a Windows-mounted checkout and match k3d.exe with kubectl.exe so both use the same config.
 
 ```sh
-k3d cluster create k8sgpt-lab --kubeconfig-switch-context=false
 sh deploy/oncall/start.sh
 ```
 
 Open [127.0.0.1:18090](http://127.0.0.1:18090/). The dashboard uses Chinese labels. Ctrl+C stops the forward. Rerunning the script reopens the existing deployment and its history.
+
+First launch downloads dependencies and images. If needed it creates `k8sgpt-lab` in local Docker with API port `127.0.0.1:16550` and keeps your selected context. Reserve `k3d-k8sgpt-lab` for this local lab. A missing context for an existing cluster, an unrelated namespace or a temporary executor binding will stop setup. It upgrades 0.1.x automatically. Use `sh deploy/oncall/start.sh --upgrade` to rebuild the same version. Upgrades preserve the sample, input maps and PVC. Stopping the forward leaves the cluster and storage running.
 
 | Manifest | Purpose |
 | --- | --- |
@@ -59,6 +60,24 @@ Expect `no` from the permission check. If the terminal exits abruptly, check and
 Wait for two consecutive Ready observations of the same UID with a `mount-ok` log line. Run `./deploy/oncall/check-lab.ps1 -Port 18091` with permission to impersonate the lab service account. Keep plan codes and live API responses private.
 
 </details>
+
+## Recall a fix
+
+Open **知识库** to search by failure, node or resolution. Entries require two successful recovery checks. A recovery without a recorded action is labeled as observation only. Active incidents recall up to three earlier cases of the same type and source from the past 30 days, favoring the same target and known actions. A missing mount key must match both ConfigMap and key. Simulated and external sensor records stay separate. Matches never execute a fix.
+
+A curator can add a single line to a verified case using PowerShell 7.3+ and patch access to `opsdesk-notes`. The `opsdesk-curator` Role is unbound. The agent can only read notes. Add `-DryRun` to preview or use `-Text '-'` to retract a note. Notes live in a ConfigMap and the PVC. Keep credentials and raw logs out.
+
+```powershell
+./deploy/oncall/note.ps1 -CaseID (Read-Host 'Case ID') -Text 'Checked the manifest and restored the required key.'
+```
+
+Choose **导出知识库** to save `knowledge.json`. It contains node names, resource names and actions. Operator notes can be excluded and are omitted from shift summaries. Use only trusted exports from the original cluster. Namespace validation cannot distinguish clusters with identical namespaces. Keep exports private.
+
+```sh
+kubectl why sample --context k3d-k8sgpt-lab -n opsdesk-lab-1223 --history knowledge.json
+```
+
+A healthy sample should report `Ready` with no history suggested for stale warnings. The `opsdesk-cases` PVC persists across restarts. Deleting storage or the cluster can lose the archive. Monitor space as there is no automatic pruning.
 
 ## Metrics and exports
 

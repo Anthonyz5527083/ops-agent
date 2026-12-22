@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/Anthonyz5527083/ops-agent/internal/agent"
 	"github.com/Anthonyz5527083/ops-agent/internal/source"
+	"github.com/Anthonyz5527083/ops-agent/internal/why"
 	v1 "k8s.io/api/core/v1"
 	meta "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"strings"
@@ -28,16 +29,13 @@ func ready(p *v1.Pod) bool {
 	return false
 }
 func podIssue(p *v1.Pod) string {
-	for _, s := range append(append([]v1.ContainerStatus{}, p.Status.InitContainerStatuses...), p.Status.ContainerStatuses...) {
-		if w := s.State.Waiting; w != nil {
-			switch w.Reason {
-			case "ImagePullBackOff", "ErrImagePull", "CrashLoopBackOff", "CreateContainerConfigError":
-				return w.Reason
-			}
-		}
-		if s.State.Terminated != nil && s.State.Terminated.Reason == "OOMKilled" {
-			return "OOMKilled"
-		}
+	kind := why.Explain(p, nil, false, true).Kind
+	switch kind {
+	case "Ready", "Completed", "Terminating":
+		return ""
+	case "Unknown":
+	default:
+		return kind
 	}
 	if p.Status.Phase == v1.PodFailed {
 		return "Failed"
@@ -58,6 +56,8 @@ func advice(r string) string {
 		return "核对探针地址、响应时间与上游依赖。"
 	case "OOMKilled":
 		return "对照容器内存上限和节点压力，先看内存曲线。"
+	case "Exit137":
+		return "仅凭退出码 137 不能判定 OOM。核对终止原因、节点压力和终止超时。"
 	case "Evicted":
 		return "核对节点磁盘、内存压力和驱逐记录。"
 	}
@@ -91,10 +91,8 @@ func (d *Desk) enrich(ctx context.Context, c *Case, p *v1.Pod) {
 	if s.History[2].Err == "" {
 		logStatus = "已读取"
 	}
-	if s.Diagnosis == agent.OOMKilled {
-		c.Next = advice("OOMKilled")
-	}
-	d.change(c, "OPEN", fmt.Sprintf("规则诊断 %s · 按 UID 取证 · 应用日志%s，未落盘原文", s.Diagnosis, logStatus))
+	// Older termination reasons from logs must not override current evidence.
+	d.change(c, "OPEN", fmt.Sprintf("当前分类 %s · 按 UID 取证 · 应用日志%s，未落盘原文", c.Kind, logStatus))
 }
 func (d *Desk) resetCheck(c *Case) {
 	if c.Verified != 0 {
@@ -150,6 +148,17 @@ func (d *Desk) pods(ctx context.Context) bool {
 			d.offer(ctx, c, p)
 		}
 	}
+	latest := map[string]*v1.Event{}
+	for i := range es.Items {
+		v := &es.Items[i]
+		if v.Reason != "FailedMount" || v.Type != "Warning" || v.UID == "" || v.Namespace != d.Namespace || v.InvolvedObject.Namespace != d.Namespace || v.InvolvedObject.Kind != "Pod" {
+			continue
+		}
+		uid := string(v.InvolvedObject.UID)
+		if p := live[uid]; p != nil && p.Name == v.InvolvedObject.Name && why.CurrentWarning(p, v) && (latest[uid] == nil || why.Newer(v, latest[uid])) {
+			latest[uid] = v
+		}
+	}
 	for i := range es.Items {
 		v := &es.Items[i]
 		ref := v.InvolvedObject
@@ -175,7 +184,22 @@ func (d *Desk) pods(ctx context.Context) bool {
 		}
 		d.Seen[id] = mark
 		d.dirty = true
-		observe(p, v.Reason, count, v.Reason == "FailedMount" && v.Message == modeError)
+		uid := string(p.UID)
+		key := "pod/" + uid + "/" + v.Reason
+		if !why.CurrentWarning(p, v) {
+			if d.active(key) != nil {
+				touched[key] = true
+			}
+			continue
+		}
+		if reason := podIssue(p); reason != "" && (v.Reason == "BackOff" || v.Reason == "Failed" || v.Reason == "ErrImagePull") {
+			observe(p, reason, count, false)
+			continue
+		}
+		observe(p, v.Reason, count, latest[uid] == v && v.Message == modeError)
+		if latest[uid] == v {
+			d.active(key).Signature = why.MountKey(p, v.Message)
+		}
 	}
 	for uid, p := range live {
 		r := podIssue(p)
@@ -188,7 +212,7 @@ func (d *Desk) pods(ctx context.Context) bool {
 		}
 	}
 	for _, c := range d.Cases {
-		if !strings.HasPrefix(c.Key, "pod/") || c.State == "RECOVERED" || c.State == "GONE" {
+		if !strings.HasPrefix(c.Key, "pod/") || c.closed() {
 			continue
 		}
 		p := live[c.UID]
@@ -198,12 +222,26 @@ func (d *Desk) pods(ctx context.Context) bool {
 			d.change(c, "GONE", "原实例已消失。不能据此判定恢复。")
 			continue
 		}
+		if p.Status.Phase == v1.PodSucceeded {
+			c.Plan = ""
+			c.Last = d.Now
+			d.resetCheck(c)
+			c.Next = "核对任务输出。"
+			d.change(c, "COMPLETED", "任务已成功结束，未执行连续就绪复验。请独立核对任务输出。")
+			continue
+		}
 		if p.Spec.NodeName != "" && c.Node != p.Spec.NodeName {
 			c.Node = p.Spec.NodeName
 			d.dirty = true
 		}
 		if c.State == "PENDING" {
-			d.decide(ctx, c, p)
+			if v := latest[c.UID]; v == nil || v.Message != modeError {
+				c.Plan = ""
+				c.Next = advice("FailedMount")
+				d.change(c, "REVIEW", "最近的挂载证据已变化或过期，请人工核查。")
+			} else {
+				d.decide(ctx, c, p)
+			}
 		}
 		needsMarker := c.State == "VERIFYING" || (c.TargetUID != "" && c.Kind == "FailedMount")
 		if !ready(p) || touched[c.Key] || (needsMarker && !d.hasMarker(ctx, p)) {
